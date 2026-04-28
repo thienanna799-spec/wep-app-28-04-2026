@@ -1,0 +1,803 @@
+// This is your Prisma schema file
+// Learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// =========================================
+// USERS & AUTH
+// =========================================
+
+model User {
+  id          String     @id @default(cuid())
+  uid         String     @unique
+  email       String     @unique
+  name        String
+  avatar      String?    @db.Text
+  role        UserRole   @default(pending)
+  status      UserStatus @default(active)
+  phone       String?
+  department  String?
+  position    String?
+  lastLoginAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  createdOrders           Order[]           @relation("OrderCreatedBy")
+  approvedOrders          Order[]           @relation("OrderApprovedBy")
+  productionOrdersCreated ProductionOrder[] @relation("ProductionCreatedBy")
+  productionOrdersCharge  ProductionOrder[] @relation("ProductionInCharge")
+  rollsProduced           ProductRoll[]     @relation("RollProducedBy")
+  loginLogs               UserLoginLog[]
+  activityLogs            UserActivityLog[]
+  driver                  Driver?
+  fuelLogs                FuelLog[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  super_admin
+  admin
+  staff
+  driver
+  pending
+
+  @@map("user_role")
+}
+
+enum UserStatus {
+  active
+  blocked
+  pending
+  inactive
+
+  @@map("user_status")
+}
+
+// =========================================
+// CUSTOMERS
+// =========================================
+
+model Customer {
+  id              String       @id @default(cuid())
+  code            String       @unique
+  name            String
+  phone           String
+  email           String?
+  address         String       @db.Text
+  province        String?
+  district        String?
+  customerType    CustomerType @default(ca_nhan)
+  company         String?
+  taxCode         String?
+  contactPerson   String?
+  preferredPayment PaymentMethod @default(cod)
+  bankAccountNumber String?
+  bankName          String?
+  bankAccountHolder String?
+  telegramChatId  String?
+  notes           String?      @db.Text
+  isActive        Boolean      @default(true)
+  totalOrders     Int          @default(0)
+  totalRevenue    Float        @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  orders Order[]
+  crmNotes      CustomerNote[]
+  crmFollowUps  CustomerFollowUp[]
+  crmActivities CustomerActivity[]
+
+  @@map("customers")
+}
+
+enum CustomerType {
+  ca_nhan
+  doanh_nghiep
+
+  @@map("customer_type")
+}
+
+enum PaymentMethod {
+  cod
+  bank_transfer
+  credit
+
+  @@map("payment_method")
+}
+
+// =========================================
+// BANK ACCOUNTS (System-level)
+// =========================================
+
+model BankAccount {
+  id            String   @id @default(cuid())
+  bankName      String
+  accountNumber String
+  accountHolder String
+  branch        String?
+  isDefault     Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("bank_accounts")
+}
+
+// =========================================
+// ORDERS
+// =========================================
+
+model Order {
+  id               String        @id @default(cuid())
+  code             String        @unique
+  customerId       String?
+  customerName     String
+  customerPhone    String
+  customerEmail    String?
+  customerAddress  String        @db.Text
+  status           OrderStatus   @default(nhap)
+  priority         OrderPriority @default(trung_binh)
+  paymentMethod    PaymentMethod @default(cod)
+  bankAccountId    String?
+  paymentStatus    String?       @default("chua_thanh_toan")
+  note             String?       @db.Text
+  quantity         Int
+  deliveryDeadline DateTime?
+  approvedBy       String?
+  approvedByName   String?
+  approvedAt       DateTime?
+  createdBy        String
+  createdByName    String?
+  totalRevenue     Float?
+  totalCost        Float?
+  profit           Float?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  creator          User?             @relation("OrderCreatedBy", fields: [createdBy], references: [uid], onDelete: NoAction, onUpdate: NoAction)
+  approver         User?             @relation("OrderApprovedBy", fields: [approvedBy], references: [uid], onDelete: NoAction, onUpdate: NoAction)
+  items            OrderItem[]
+  logs             OrderLog[]
+  productionOrders ProductionOrder[]
+  rolls            ProductRoll[]
+  shippingOrders   ShippingOrder[]
+
+  @@map("orders")
+}
+
+enum OrderStatus {
+  nhap             @map("nháp")
+  cho_duyet        @map("chờ duyệt")
+  da_duyet         @map("đã duyệt")
+  tu_choi          @map("từ chối")
+  dang_chuan_bi    @map("đang chuẩn bị hàng")
+  cho_xuat_kho     @map("chờ xuất kho")
+  dang_giao        @map("đang giao")
+  hoan_thanh       @map("hoàn thành")
+  huy              @map("hủy")
+
+  @@map("order_status")
+}
+
+enum OrderPriority {
+  thap        @map("thấp")
+  trung_binh  @map("trung bình")
+  cao
+  khan_cap    @map("khẩn cấp")
+
+  @@map("order_priority")
+}
+
+model OrderItem {
+  id            String  @id @default(cuid())
+  orderId       String
+  productName   String
+  specification String
+  quantity      Int
+  unit          String
+  unitPrice     Float
+  note          String? @db.Text
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_items")
+}
+
+model OrderLog {
+  id        String   @id @default(cuid())
+  orderId   String
+  action    String
+  oldValue  String?  @db.Text
+  newValue  String?  @db.Text
+  note      String?  @db.Text
+  createdBy String
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_logs")
+}
+
+// =========================================
+// MATERIALS
+// =========================================
+
+model Material {
+  id                String         @id @default(cuid())
+  code              String         @unique
+  name              String
+  group             String
+  unit              String
+  currentStock      Float          @default(0)
+  minStock          Float          @default(0)
+  purchasePrice     Float          @default(0)
+  supplier          String?
+  warehouseLocation String?
+  status            MaterialStatus @default(con_hang)
+  notes             String?        @db.Text
+  imageUrl          String?        @db.LongText
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  transactions  MaterialTransactionItem[]
+  bomComponents MaterialBOMComponent[]
+  rolls         ProductRoll[]
+
+  @@map("materials")
+}
+
+enum MaterialStatus {
+  con_hang   @map("còn hàng")
+  sap_het    @map("sắp hết")
+  het_hang   @map("hết hàng")
+  ngung_dung @map("ngừng sử dụng")
+
+  @@map("material_status")
+}
+
+model MaterialTransaction {
+  id          String   @id @default(cuid())
+  type        String   // 'import' | 'export'
+  date        DateTime @default(now())
+  supplier    String?
+  operator    String
+  referenceId String?
+  notes       String?  @db.Text
+
+  items MaterialTransactionItem[]
+
+  @@map("material_transactions")
+}
+
+model MaterialTransactionItem {
+  id            String @id @default(cuid())
+  transactionId String
+  materialId    String
+  materialName  String
+  quantity      Float
+  unitPrice     Float?
+
+  transaction MaterialTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  material    Material            @relation(fields: [materialId], references: [id], onDelete: NoAction)
+
+  @@map("material_transaction_items")
+}
+
+model MaterialBOM {
+  id          String @id @default(cuid())
+  productId   String @unique
+  productName String
+
+  components MaterialBOMComponent[]
+
+  @@map("material_boms")
+}
+
+model MaterialBOMComponent {
+  id           String @id @default(cuid())
+  bomId        String
+  materialId   String
+  materialName String
+  quantity     Float
+  unit         String
+
+  bom      MaterialBOM @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  material Material    @relation(fields: [materialId], references: [id], onDelete: NoAction)
+
+  @@map("material_bom_components")
+}
+
+// =========================================
+// PRODUCTION ORDERS
+// =========================================
+
+model ProductionOrder {
+  id               String                @id @default(cuid())
+  code             String                @unique
+  productionDate   DateTime
+  creatorId        String
+  personInChargeId String?
+  requiredQuantity Int
+  specs            String
+  status           ProductionOrderStatus @default(waiting_material)
+  consumptionRate  String?
+  targetRolls      Int
+  rollLength       Float                 @default(0)
+  rollWeight       Float                 @default(0)
+  productName      String?
+  machineArea      String?
+  notes            String?               @db.Text
+  deadline         DateTime?
+  orderId          String?
+  completedAt      DateTime?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  creator        User?   @relation("ProductionCreatedBy", fields: [creatorId], references: [uid], onDelete: NoAction)
+  personInCharge User?   @relation("ProductionInCharge", fields: [personInChargeId], references: [uid], onDelete: NoAction)
+  order          Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  materials      ProductionOrderMaterial[]
+  rolls          ProductRoll[]
+
+  @@map("production_orders")
+}
+
+enum ProductionOrderStatus {
+  waiting_material
+  ready
+  producing
+  completed
+  cancelled
+
+  @@map("production_order_status")
+}
+
+model ProductionOrderMaterial {
+  id                String @id @default(cuid())
+  productionOrderId String
+  materialId        String
+  materialName      String
+  quantity          Float
+
+  productionOrder ProductionOrder @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+
+  @@map("production_order_materials")
+}
+
+// =========================================
+// INVENTORY (PRODUCT ROLLS)
+// =========================================
+
+model ProductRoll {
+  id                String     @id
+  code              String     @unique
+  qrCode            String     @unique
+  productId         String
+  productName       String
+  specification     String
+  length            Float
+  weight            Float
+  height            Float?     // added for storage capacity calculation
+  diameter          Float?     // optional for future use
+  productionDate    DateTime
+  productionOrderId String?
+  positionWarehouse String?
+  positionArea      String?
+  positionShelf     String?
+  positionLayer     String?
+  positionSlot      String?
+  status            RollStatus @default(dang_san_xuat)
+  creator           String
+  orderId           String?
+  materialId        String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  producer        User?            @relation("RollProducedBy", fields: [creator], references: [uid], onDelete: NoAction)
+  order           Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  productionOrder ProductionOrder? @relation(fields: [productionOrderId], references: [id], onDelete: SetNull)
+  material        Material?        @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  scanHistory     RollScanHistory[]
+  movements       RollMovement[]
+  shippingItems   ShippingOrderItem[]
+
+  @@map("product_rolls")
+}
+
+enum RollStatus {
+  dang_san_xuat  @map("đang sản xuất")
+  trong_kho      @map("trong kho")
+  da_giu_cho_don @map("đã giữ cho đơn hàng")
+  da_xuat_kho    @map("đã xuất kho")
+  loi_hong       @map("lỗi / hỏng")
+  hoan_tra       @map("hoàn trả")
+
+  @@map("roll_status")
+}
+
+model RollScanHistory {
+  id        String   @id @default(cuid())
+  rollId    String
+  timestamp DateTime @default(now())
+  action    String
+  operator  String
+
+  roll ProductRoll @relation(fields: [rollId], references: [id], onDelete: Cascade)
+
+  @@map("roll_scan_history")
+}
+
+model RollMovement {
+  id            String   @id @default(cuid())
+  rollId        String
+  fromWarehouse String?
+  fromArea      String?
+  fromShelf     String?
+  fromLayer     String?
+  fromSlot      String?
+  toWarehouse   String
+  toArea        String
+  toShelf       String
+  toLayer       String
+  toSlot        String
+  operator      String
+  reason        String
+  timestamp     DateTime @default(now())
+
+  roll ProductRoll @relation(fields: [rollId], references: [id], onDelete: Cascade)
+
+  @@map("roll_movements")
+}
+
+model InventoryCheck {
+  id        String   @id @default(cuid())
+  date      DateTime @default(now())
+  operator  String
+  notes     String?  @db.Text
+  createdAt DateTime @default(now())
+
+  results InventoryCheckResult[]
+
+  @@map("inventory_checks")
+}
+
+model InventoryCheckResult {
+  id              String  @id @default(cuid())
+  checkId         String
+  rollId          String
+  status          String
+  actualWarehouse String?
+  actualArea      String?
+  actualShelf     String?
+  actualLayer     String?
+  actualSlot      String?
+  notes           String? @db.Text
+
+  check InventoryCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+  @@map("inventory_check_results")
+}
+
+// =========================================
+// SHIPPING
+// =========================================
+
+model ShippingOrder {
+  id                 String         @id @default(cuid())
+  code               String         @unique
+  orderId            String
+  customerName       String
+  customerPhone      String
+  customerAddress    String         @db.Text
+  totalRolls         Int
+  totalQuantity      Int            @default(0)
+  status             ShippingStatus @default(cho_xuat_kho)
+  assignedDriverId   String?
+  assignedDriverName String?
+  assignedVehicle    String?
+  deliveryDeadline   DateTime?
+  shippedAt          DateTime?
+  deliveredAt        DateTime?
+  failedAt           DateTime?
+  failReason         String?        @db.Text
+  createdBy          String
+  notes              String?        @db.Text
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  order        Order               @relation(fields: [orderId], references: [id], onDelete: NoAction)
+  items        ShippingOrderItem[]
+  deliveryLogs DeliveryLog[]
+
+  @@map("shipping_orders")
+}
+
+enum ShippingStatus {
+  cho_xuat_kho         @map("chờ xuất kho")
+  dang_chuan_bi        @map("đang chuẩn bị hàng")
+  da_xuat_kho          @map("đã xuất kho")
+  da_ban_giao_tai_xe   @map("đã bàn giao cho tài xế")
+  dang_giao            @map("đang giao")
+  giao_thanh_cong      @map("giao thành công")
+  giao_that_bai        @map("giao thất bại")
+  hoan_tra             @map("hoàn trả")
+
+  @@map("shipping_status")
+}
+
+model ShippingOrderItem {
+  id              String   @id @default(cuid())
+  shippingOrderId String
+  rollId          String
+  qrCode          String
+  productName     String
+  specification   String
+  status          String   @default("exported")
+  createdAt       DateTime @default(now())
+
+  shippingOrder ShippingOrder @relation(fields: [shippingOrderId], references: [id], onDelete: Cascade)
+  roll          ProductRoll   @relation(fields: [rollId], references: [id], onDelete: NoAction)
+
+  @@map("shipping_order_items")
+}
+
+model DeliveryLog {
+  id              String   @id @default(cuid())
+  shippingOrderId String
+  driverId        String
+  action          String
+  note            String   @db.Text
+  latitude        Float?
+  longitude       Float?
+  imageUrl        String?  @db.Text
+  signatureUrl    String?  @db.Text
+  createdAt       DateTime @default(now())
+
+  shippingOrder ShippingOrder @relation(fields: [shippingOrderId], references: [id], onDelete: Cascade)
+
+  @@map("delivery_logs")
+}
+
+// =========================================
+// DRIVERS & VEHICLES
+// =========================================
+
+model Driver {
+  id               String       @id @default(cuid())
+  userId           String?      @unique
+  code             String       @unique
+  name             String
+  phone            String
+  email            String
+  address          String       @db.Text
+  dob              String
+  idCard           String
+  licenseNo        String
+  licenseType      String
+  licenseExpiry    String
+  status           DriverStatus @default(available)
+  joinedDate       String
+  notes            String?      @db.Text
+  avatar           String?      @db.Text
+  currentVehicleId String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  user     User?    @relation(fields: [userId], references: [uid], onDelete: SetNull)
+  vehicle  Vehicle? @relation(fields: [currentVehicleId], references: [id], onDelete: SetNull)
+  fuelLogs FuelLog[]
+  gpsLogs  GpsLog[]
+
+  @@map("drivers")
+}
+
+enum DriverStatus {
+  available
+  delivering
+  leave
+  inactive
+  blocked
+
+  @@map("driver_status")
+}
+
+model Vehicle {
+  id               String        @id @default(cuid())
+  plateNumber      String        @unique
+  type             String
+  capacity         Float
+  year             Int
+  condition        String
+  registrationDate String
+  insuranceExpiry  String
+  currentMileage   Float         @default(0)
+  status           VehicleStatus @default(available)
+  notes            String?       @db.Text
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  drivers      Driver[]
+  maintenances VehicleMaintenance[]
+  fuelLogs     FuelLog[]
+
+  @@map("vehicles")
+}
+
+enum VehicleStatus {
+  available
+  in_use
+  maintenance
+  broken
+  inactive
+
+  @@map("vehicle_status")
+}
+
+model VehicleMaintenance {
+  id        String   @id @default(cuid())
+  vehicleId String
+  date      DateTime
+  type      String
+  cost      Float
+  mileage   Float
+  notes     String?  @db.Text
+  createdAt DateTime @default(now())
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@map("vehicle_maintenances")
+}
+
+model FuelLog {
+  id         String   @id @default(cuid())
+  driverId   String
+  vehicleId  String?
+  userId     String?
+  amount     Float
+  volume     Float    @default(0)
+  mileage    Float    @default(0)
+  date       DateTime @default(now())
+  notes      String?  @db.Text
+  receiptUrl String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  driver  Driver?  @relation(fields: [driverId], references: [id], onDelete: NoAction)
+  user    User?    @relation(fields: [userId], references: [uid], onDelete: SetNull)
+  vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  @@map("fuel_logs")
+}
+
+model GpsLog {
+  id        String   @id @default(cuid())
+  driverId  String
+  lat       Float
+  lng       Float
+  timestamp DateTime @default(now())
+
+  driver Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@map("gps_logs")
+}
+
+// =========================================
+// ADMIN LOGS
+// =========================================
+
+model UserLoginLog {
+  id        String    @id @default(cuid())
+  userId    String
+  email     String
+  ipAddress String?
+  userAgent String?   @db.Text
+  loginAt   DateTime  @default(now())
+  logoutAt  DateTime?
+  status    String    @default("success")
+
+  user User @relation(fields: [userId], references: [uid], onDelete: Cascade)
+
+  @@map("user_login_logs")
+}
+
+model UserActivityLog {
+  id          String   @id @default(cuid())
+  userId      String
+  email       String
+  action      String
+  module      String
+  referenceId String?
+  description String   @db.Text
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [uid], onDelete: Cascade)
+
+  @@map("user_activity_logs")
+}
+
+// =========================================
+// CRM – CUSTOMER NOTES
+// =========================================
+
+model CustomerNote {
+  id         String   @id @default(cuid())
+  customerId String
+  content    String   @db.Text
+  createdBy  String
+  createdByName String
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("customer_notes")
+}
+
+// =========================================
+// CRM – FOLLOW-UP TASKS
+// =========================================
+
+model CustomerFollowUp {
+  id         String              @id @default(cuid())
+  customerId String
+  title      String
+  description String?            @db.Text
+  dueDate    DateTime
+  type       FollowUpType        @default(call)
+  status     FollowUpStatus      @default(pending)
+  createdBy  String
+  createdByName String
+  completedAt DateTime?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("customer_follow_ups")
+}
+
+enum FollowUpType {
+  call
+  email
+  visit
+  quote
+  other
+
+  @@map("follow_up_type")
+}
+
+enum FollowUpStatus {
+  pending
+  completed
+  cancelled
+  overdue
+
+  @@map("follow_up_status")
+}
+
+// =========================================
+// CRM – ACTIVITY TIMELINE
+// =========================================
+
+model CustomerActivity {
+  id         String   @id @default(cuid())
+  customerId String
+  type       String   // note_added, followup_created, followup_completed, order_created, status_changed
+  title      String
+  description String? @db.Text
+  metadata   Json?    @db.Json
+  createdBy  String?
+  createdByName String?
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("customer_activities")
+}
