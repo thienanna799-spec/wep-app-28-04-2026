@@ -57,4 +57,5 @@ export interface Order {
   totalRevenue?: number;
   totalCost?: number;
   profit?: number;
+  paymentStatus?: string;
 }

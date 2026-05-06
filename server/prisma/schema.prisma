@@ -67,17 +67,33 @@ enum UserStatus {
 
 model Customer {
   id              String       @id @default(cuid())
-  code            String       @unique
-  name            String
-  phone           String
-  email           String?
-  address         String       @db.Text
+  code            String       @unique    // CUSTOMER CODE
+  name            String       @db.VarChar(500)  // CUSTOMER NAME
+  phone           String       @db.VarChar(500)  // Phone number (may contain multiple)
+  email           String?      @db.VarChar(500)
+  address         String       @db.Text   // ADDRESS
+
+  // ── CRM Fields ──────────────────────────────────────
+  dateOfOrigin              DateTime?              // DATE OF ORIGIN
+  recipientName             String?    @db.VarChar(500)  // RECIPIENT'S NAME
+  groupName                 String?    @db.VarChar(500)  // GROUP NAME
+  groupChatLink             String?    @db.VarChar(1000) // Group chat URL (Zalo/Messenger/Telegram)
+  operatingPlatform         String?    @db.VarChar(500)  // OPERATING PLATFORM
+  customerCharacteristics   String?    @db.Text    // CUSTOMER CHARACTERISTICS
+  gipCode                   String?    @db.VarChar(500)  // GIP code
+  product                   String?    @db.Text    // Sản phẩm chính
+  operationalStatus         String     @default("active") // active | inactive | stopped
+  boss                      String?    @db.VarChar(500)  // Người phụ trách (BOSS)
+  cessationDate             DateTime?              // Date of confirmation of cessation
+  tag                       String?    @db.VarChar(500)  // VIP, Tiềm năng, etc.
+
+  // ── Legacy / Existing Fields ────────────────────────
   province        String?
   district        String?
   customerType    CustomerType @default(ca_nhan)
-  company         String?
+  company         String?      @db.VarChar(500)
   taxCode         String?
-  contactPerson   String?
+  contactPerson   String?      @db.VarChar(500)
   preferredPayment PaymentMethod @default(cod)
   bankAccountNumber String?
   bankName          String?
@@ -94,8 +110,25 @@ model Customer {
   crmNotes      CustomerNote[]
   crmFollowUps  CustomerFollowUp[]
   crmActivities CustomerActivity[]
+  pricingRules  CustomerPricing[]
 
   @@map("customers")
+}
+
+model CustomerPricing {
+  id            String   @id @default(cuid())
+  customerId    String
+  sku           String   @db.VarChar(500)
+  price         Float
+  updatedBy     String?  @db.VarChar(255)
+  updatedByName String?  @db.VarChar(255)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, sku])
+  @@map("customer_pricing")
 }
 
 enum CustomerType {
@@ -167,11 +200,34 @@ model Order {
   approver         User?             @relation("OrderApprovedBy", fields: [approvedBy], references: [uid], onDelete: NoAction, onUpdate: NoAction)
   items            OrderItem[]
   logs             OrderLog[]
+  deliveryProofs   DeliveryProof[]
   productionOrders ProductionOrder[]
   rolls            ProductRoll[]
   shippingOrders   ShippingOrder[]
+  contactLogs      ContactLog[]
 
   @@map("orders")
+}
+
+// ── Contact Logs (Driver ↔ Customer communication tracking) ──
+model ContactLog {
+  id            String   @id @default(cuid())
+  orderId       String
+  type          String   // "call" | "message"
+  phoneNumber   String
+  result        String?  // "connected" | "no_answer" | "busy" | "wrong_number"
+  duration      Int?     // call duration in seconds
+  content       String?  @db.Text  // message content
+  method        String?  // "sms" | "zalo" | "other"
+  note          String?  @db.Text
+  recordingUrl  String?  @db.Text  // call recording base64/url
+  createdBy     String
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("contact_logs")
 }
 
 enum OrderStatus {
@@ -205,6 +261,8 @@ model OrderItem {
   quantity      Int
   unit          String
   unitPrice     Float
+  subSku        String?
+  sku           String?
   note          String? @db.Text
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -225,6 +283,21 @@ model OrderLog {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@map("order_logs")
+}
+
+model DeliveryProof {
+  id          String   @id @default(cuid())
+  orderId     String
+  fileType    String   // "image" or "video"
+  fileName    String
+  fileUrl     String   @db.LongText  // base64 data URL or external URL
+  note        String?  @db.Text
+  uploadedBy  String
+  createdAt   DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("delivery_proofs")
 }
 
 // =========================================
@@ -383,7 +456,10 @@ model ProductRoll {
   qrCode            String     @unique
   productId         String
   productName       String
+  sku               String?    // Customer-facing SKU code (e.g. BWP-TH-BLACK-4inch)
+  subSku            String?    // Internal warehouse SUB-SKU code (e.g. TT-BWP-BLACK-Half)
   specification     String
+  stockQuantity     Int        @default(1)  // Number of items this roll represents (for accumulation)
   length            Float
   weight            Float
   height            Float?     // added for storage capacity calculation
@@ -399,6 +475,9 @@ model ProductRoll {
   creator           String
   orderId           String?
   materialId        String?
+  sourceType        String     @default("production") // "production" | "manual"
+  supplier          String?
+  importBatchId     String?
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
@@ -406,6 +485,7 @@ model ProductRoll {
   order           Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
   productionOrder ProductionOrder? @relation(fields: [productionOrderId], references: [id], onDelete: SetNull)
   material        Material?        @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  importBatch     ImportBatch?     @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   scanHistory     RollScanHistory[]
   movements       RollMovement[]
   shippingItems   ShippingOrderItem[]
@@ -588,14 +668,19 @@ model Driver {
   joinedDate       String
   notes            String?      @db.Text
   avatar           String?      @db.Text
+  idCardPhoto      String?      @db.LongText  // CCCD front
+  idCardPhotoBack  String?      @db.LongText  // CCCD back
+  licensePhoto     String?      @db.LongText  // GPLX front
+  licensePhotoBack String?      @db.LongText  // GPLX back
   currentVehicleId String?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  user     User?    @relation(fields: [userId], references: [uid], onDelete: SetNull)
-  vehicle  Vehicle? @relation(fields: [currentVehicleId], references: [id], onDelete: SetNull)
-  fuelLogs FuelLog[]
-  gpsLogs  GpsLog[]
+  user      User?    @relation(fields: [userId], references: [uid], onDelete: SetNull)
+  vehicle   Vehicle? @relation(fields: [currentVehicleId], references: [id], onDelete: SetNull)
+  fuelLogs  FuelLog[]
+  gpsLogs   GpsLog[]
+  dailyLogs DailyVehicleLog[]
 
   @@map("drivers")
 }
@@ -621,6 +706,7 @@ model Vehicle {
   insuranceExpiry  String
   currentMileage   Float         @default(0)
   status           VehicleStatus @default(available)
+  activeLogId      String?                           // currently checked-in log (prevent double check-in)
   notes            String?       @db.Text
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -628,6 +714,7 @@ model Vehicle {
   drivers      Driver[]
   maintenances VehicleMaintenance[]
   fuelLogs     FuelLog[]
+  dailyLogs    DailyVehicleLog[]
 
   @@map("vehicles")
 }
@@ -687,6 +774,61 @@ model GpsLog {
   driver Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
 
   @@map("gps_logs")
+}
+
+model DailyVehicleLog {
+  id                  String   @id @default(cuid())
+  logDate             DateTime @db.Date              // YYYY-MM-DD only
+
+  // Xe + Tài xế (snapshot)
+  vehicleId           String
+  driverId            String
+  plateNumber         String
+  driverName          String
+
+  // KM bắt đầu (check-in)
+  startKm             Float?
+  startKmPhoto        String?  @db.LongText
+  checkInTime         DateTime?
+
+  // KM kết thúc (check-out)
+  endKm               Float?
+  endKmPhoto          String?  @db.LongText
+  checkOutTime        DateTime?
+
+  // Computed
+  totalKm             Float?
+  status              String   @default("active")    // active | completed
+
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  vehicle     Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driver      Driver           @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  fuelEntries DailyFuelEntry[]
+
+  @@unique([vehicleId, logDate])
+  @@map("daily_vehicle_logs")
+}
+
+model DailyFuelEntry {
+  id                  String   @id @default(cuid())
+  dailyLogId          String
+
+  fuelKm              Float?
+  fuelKmPhoto         String?  @db.LongText
+  fuelCost            Float?
+  fuelCostPhoto       String?  @db.LongText
+  fuelPricePerLiter   Float?
+  fuelPricePhoto      String?  @db.LongText
+  fuelVolume          Float?
+  fuelNotes           String?  @db.Text
+
+  createdAt           DateTime @default(now())
+
+  dailyLog DailyVehicleLog @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+
+  @@map("daily_fuel_entries")
 }
 
 // =========================================
@@ -800,4 +942,45 @@ model CustomerActivity {
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@map("customer_activities")
+}
+
+// =========================================
+// IMPORT BATCHES (Manual Stock Intake)
+// =========================================
+
+model ImportBatch {
+  id            String   @id @default(cuid())
+  productName   String
+  sku           String?
+  subSku        String?
+  specification String   @default("")
+  color         String?
+  otherSpecs    String?
+  costPrice     Float?
+  quantity      Int
+  supplier      String?
+  note          String?  @db.Text
+  nhapKho       Float    @default(0)
+  xuatKho       Float    @default(0)
+  tonKho        Float    @default(0)
+  createdBy     String
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  rolls ProductRoll[]
+
+  @@map("import_batches")
+}
+
+// =========================================
+// SYSTEM CONFIG (key-value)
+// =========================================
+
+model SystemConfig {
+  key       String   @id @db.VarChar(100)
+  value     String   @db.LongText
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@map("system_config")
 }

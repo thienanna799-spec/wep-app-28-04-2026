@@ -4,10 +4,176 @@ import { sendSuccess, sendError } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AuthRequest } from '../middlewares/auth.middleware.js';
 
+// ── Helper: emit socket event ──────────────────────────────────────────────
+function emitSocket(req: AuthRequest, event: string, payload: any) {
+  const io = req.app.get('io');
+  if (io) io.emit(event, payload);
+}
+
+/** GET /api/drivers/me — Get current driver profile by JWT uid */
+export const getMyDriver = asyncHandler(async (req: AuthRequest, res: Response) => {
+  let driver = await prisma.driver.findFirst({
+    where: { userId: req.user!.uid },
+    include: { vehicle: true },
+  });
+  if (!driver) {
+    // Auto-create driver if missing (e.g. user registered before auto-create was added)
+    driver = await prisma.driver.create({
+      data: {
+        userId: req.user!.uid,
+        code: `DRV-${Date.now().toString().slice(-6)}`,
+        name: req.user!.name || req.user!.email || 'Tài xế',
+        phone: '',
+        email: req.user!.email || '',
+        address: '',
+        dob: '',
+        idCard: '',
+        licenseNo: '',
+        licenseType: '',
+        licenseExpiry: '',
+        joinedDate: new Date().toISOString().split('T')[0],
+        status: 'inactive',
+      },
+      include: { vehicle: true },
+    }) as any;
+    console.log(`🚗 Auto-created Driver for GET /me: ${req.user!.email}`);
+  }
+  sendSuccess(res, driver);
+});
+
+/** PUT /api/drivers/me — Driver self-update profile from APK */
+export const updateMyDriver = asyncHandler(async (req: AuthRequest, res: Response) => {
+  let existing = await prisma.driver.findFirst({ where: { userId: req.user!.uid } });
+
+  // Auto-create driver if not found
+  if (!existing) {
+    existing = await prisma.driver.create({
+      data: {
+        userId: req.user!.uid,
+        code: `DRV-${Date.now().toString().slice(-6)}`,
+        name: req.user!.name || req.user!.email || 'Tài xế',
+        phone: '',
+        email: req.user!.email || '',
+        address: '',
+        dob: '',
+        idCard: '',
+        licenseNo: '',
+        licenseType: '',
+        licenseExpiry: '',
+        joinedDate: new Date().toISOString().split('T')[0],
+        status: 'inactive',
+      },
+    });
+    console.log(`🚗 Auto-created Driver for PUT /me: ${req.user!.email}`);
+  }
+
+  // Only allow updating these fields from APK (not code, userId, status)
+  const { name, phone, email, address, dob, idCard, licenseNo, licenseType,
+    licenseExpiry, notes, avatar, idCardPhoto, idCardPhotoBack, licensePhoto, licensePhotoBack } = req.body;
+
+  const driver = await prisma.driver.update({
+    where: { id: existing.id },
+    data: {
+      ...(name !== undefined && { name }),
+      ...(phone !== undefined && { phone }),
+      ...(email !== undefined && { email }),
+      ...(address !== undefined && { address }),
+      ...(dob !== undefined && { dob }),
+      ...(idCard !== undefined && { idCard }),
+      ...(licenseNo !== undefined && { licenseNo }),
+      ...(licenseType !== undefined && { licenseType }),
+      ...(licenseExpiry !== undefined && { licenseExpiry }),
+      ...(notes !== undefined && { notes }),
+      ...(avatar !== undefined && { avatar }),
+      ...(idCardPhoto !== undefined && { idCardPhoto }),
+      ...(idCardPhotoBack !== undefined && { idCardPhotoBack }),
+      ...(licensePhoto !== undefined && { licensePhoto }),
+      ...(licensePhotoBack !== undefined && { licensePhotoBack }),
+    },
+  });
+
+  // Also sync key fields to User table for consistency
+  const userSync: any = {};
+  if (phone !== undefined) userSync.phone = phone;
+  if (name !== undefined) userSync.name = name;
+  if (Object.keys(userSync).length > 0) {
+    await prisma.user.update({ where: { uid: req.user!.uid }, data: userSync }).catch(() => {});
+  }
+
+  // Notify web app
+  emitSocket(req, 'user_updated', { type: 'driver_profile_update', driver: { id: driver.id, name: driver.name } });
+
+  sendSuccess(res, driver, 200, 'Driver profile updated');
+});
+
+/** POST /api/drivers/me/documents — Upload document photos (front+back) from APK */
+export const uploadMyDocuments = asyncHandler(async (req: AuthRequest, res: Response) => {
+  let existing = await prisma.driver.findFirst({ where: { userId: req.user!.uid } });
+  if (!existing) {
+    existing = await prisma.driver.create({
+      data: {
+        userId: req.user!.uid,
+        code: `DRV-${Date.now().toString().slice(-6)}`,
+        name: req.user!.name || req.user!.email || 'Tài xế',
+        phone: '',
+        email: req.user!.email || '',
+        address: '', dob: '', idCard: '', licenseNo: '', licenseType: '', licenseExpiry: '',
+        joinedDate: new Date().toISOString().split('T')[0],
+        status: 'inactive',
+      },
+    });
+  }
+
+  const { idCardPhoto, idCardPhotoBack, licensePhoto, licensePhotoBack } = req.body;
+  if (!idCardPhoto && !idCardPhotoBack && !licensePhoto && !licensePhotoBack) {
+    sendError(res, 'At least one document photo is required', 400);
+    return;
+  }
+
+  const data: any = {};
+  if (idCardPhoto) data.idCardPhoto = idCardPhoto;
+  if (idCardPhotoBack) data.idCardPhotoBack = idCardPhotoBack;
+  if (licensePhoto) data.licensePhoto = licensePhoto;
+  if (licensePhotoBack) data.licensePhotoBack = licensePhotoBack;
+
+  const driver = await prisma.driver.update({ where: { id: existing.id }, data });
+
+  emitSocket(req, 'user_updated', { type: 'driver_documents_uploaded', driver: { id: driver.id, name: driver.name } });
+
+  sendSuccess(res, {
+    id: driver.id,
+    cccdFront: !!driver.idCardPhoto, cccdBack: !!driver.idCardPhotoBack,
+    gplxFront: !!driver.licensePhoto, gplxBack: !!driver.licensePhotoBack,
+  }, 200, 'Documents uploaded');
+});
+
 /** GET /api/drivers */
 export const getDrivers = asyncHandler(async (_req: AuthRequest, res: Response) => {
-  const drivers = await prisma.driver.findMany({ orderBy: { code: 'asc' } });
-  sendSuccess(res, drivers);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const drivers = await prisma.driver.findMany({
+    orderBy: { code: 'asc' },
+    include: {
+      vehicle: { select: { id: true, plateNumber: true, type: true } },
+      dailyLogs: {
+        where: { logDate: today, status: 'active' },
+        select: { plateNumber: true, vehicleId: true, checkInTime: true },
+        take: 1,
+        orderBy: { checkInTime: 'desc' },
+      },
+    },
+  });
+
+  // Enrich each driver with `todayPlate` for real-time vehicle display
+  const enriched = drivers.map(d => ({
+    ...d,
+    todayPlate: d.dailyLogs?.[0]?.plateNumber || null,
+    todayVehicleId: d.dailyLogs?.[0]?.vehicleId || null,
+    dailyLogs: undefined, // Don't leak raw logs to client
+  }));
+
+  sendSuccess(res, enriched);
 });
 
 /** GET /api/drivers/:id */
@@ -25,6 +191,7 @@ export const createDriver = asyncHandler(async (req: AuthRequest, res: Response)
       code: req.body.code || `DRV-${Date.now().toString().slice(-6)}`,
     },
   });
+  emitSocket(req, 'driver_vehicle_updated', { action: 'driver_created', driverId: driver.id, driverName: driver.name });
   sendSuccess(res, driver, 201, 'Driver created');
 });
 
@@ -34,12 +201,14 @@ export const updateDriver = asyncHandler(async (req: AuthRequest, res: Response)
     where: { id: req.params.id },
     data: req.body,
   });
+  emitSocket(req, 'driver_vehicle_updated', { action: 'driver_updated', driverId: driver.id, driverName: driver.name });
   sendSuccess(res, driver, 200, 'Driver updated');
 });
 
 /** DELETE /api/drivers/:id */
 export const deleteDriver = asyncHandler(async (req: AuthRequest, res: Response) => {
   await prisma.driver.delete({ where: { id: req.params.id } });
+  emitSocket(req, 'driver_vehicle_updated', { action: 'driver_deleted', driverId: req.params.id });
   sendSuccess(res, null, 200, 'Driver deleted');
 });
 
@@ -88,16 +257,46 @@ export const getVehicle = asyncHandler(async (req: AuthRequest, res: Response) =
 
 /** POST /api/vehicles */
 export const createVehicle = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const vehicle = await prisma.vehicle.create({ data: req.body });
+  const { plateNumber, type, capacity, year, condition, registrationDate, insuranceExpiry, currentMileage, status, notes } = req.body;
+  if (!plateNumber) { sendError(res, 'Biển số xe là bắt buộc', 400); return; }
+  const vehicle = await prisma.vehicle.create({
+    data: {
+      plateNumber,
+      type: type || 'Xe tải',
+      capacity: parseFloat(capacity) || 0,
+      year: parseInt(year) || new Date().getFullYear(),
+      condition: condition || 'Tốt',
+      registrationDate: registrationDate || new Date().toISOString().split('T')[0],
+      insuranceExpiry: insuranceExpiry || new Date().toISOString().split('T')[0],
+      currentMileage: parseFloat(currentMileage) || 0,
+      ...(status && { status }),
+      ...(notes && { notes }),
+    },
+  });
+  emitSocket(req, 'driver_vehicle_updated', { action: 'vehicle_created', vehicleId: vehicle.id, plateNumber: vehicle.plateNumber });
   sendSuccess(res, vehicle, 201, 'Vehicle created');
 });
 
 /** PUT /api/vehicles/:id */
 export const updateVehicle = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { plateNumber, type, capacity, year, condition, registrationDate, insuranceExpiry, currentMileage, status, notes } = req.body;
+  const data: any = {};
+  if (plateNumber !== undefined) data.plateNumber = plateNumber;
+  if (type !== undefined) data.type = type;
+  if (capacity !== undefined) data.capacity = parseFloat(capacity) || 0;
+  if (year !== undefined) data.year = parseInt(year) || new Date().getFullYear();
+  if (condition !== undefined) data.condition = condition;
+  if (registrationDate !== undefined) data.registrationDate = registrationDate;
+  if (insuranceExpiry !== undefined) data.insuranceExpiry = insuranceExpiry;
+  if (currentMileage !== undefined) data.currentMileage = parseFloat(currentMileage) || 0;
+  if (status !== undefined) data.status = status;
+  if (notes !== undefined) data.notes = notes;
+
   const vehicle = await prisma.vehicle.update({
     where: { id: req.params.id },
-    data: req.body,
+    data,
   });
+  emitSocket(req, 'driver_vehicle_updated', { action: 'vehicle_updated', vehicleId: vehicle.id, plateNumber: vehicle.plateNumber });
   sendSuccess(res, vehicle, 200, 'Vehicle updated');
 });
 
@@ -136,11 +335,34 @@ export const getFuelLogs = asyncHandler(async (req: AuthRequest, res: Response) 
 
 /** POST /api/fuel-logs */
 export const addFuelLog = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { amount, volume, mileage, notes, receiptUrl, date } = req.body;
+  let { driverId } = req.body;
+
+  // Auto-detect driverId from JWT if not sent
+  if (!driverId) {
+    const driver = await prisma.driver.findFirst({ where: { userId: req.user!.uid } });
+    if (!driver) {
+      sendError(res, 'Không tìm thấy hồ sơ tài xế', 404);
+      return;
+    }
+    driverId = driver.id;
+  }
+
+  if (!amount || Number(amount) <= 0) {
+    sendError(res, 'Số tiền không hợp lệ', 400);
+    return;
+  }
+
   const log = await prisma.fuelLog.create({
     data: {
-      ...req.body,
+      driverId,
       userId: req.user!.uid,
-      date: req.body.date ? new Date(req.body.date) : new Date(),
+      amount: Number(amount),
+      volume: volume ? Number(volume) : 0,
+      mileage: mileage ? Number(mileage) : 0,
+      notes: notes || null,
+      receiptUrl: receiptUrl || null,
+      date: date ? new Date(date) : new Date(),
     },
   });
   sendSuccess(res, log, 201, 'Fuel log added');

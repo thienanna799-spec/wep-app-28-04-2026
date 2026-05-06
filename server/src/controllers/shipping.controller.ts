@@ -3,6 +3,11 @@ import { prisma } from '../lib/prisma.js';
 import { sendSuccess, sendError } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AuthRequest } from '../middlewares/auth.middleware.js';
+import {
+  renderPickingSlipHTML,
+  generatePickingSlipPDF,
+  buildPickingSlipData,
+} from '../services/picking-slip.service.js';
 
 function emitSync(req: AuthRequest, event: string, payload: any) {
   const io = req.app.get('io');
@@ -176,7 +181,30 @@ export const scanRollToShipping = asyncHandler(async (req: AuthRequest, res: Res
 
 /** PUT /api/shipping/:id/assign-driver */
 export const assignDriver = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { driverId, driverName, vehicle, deadline } = req.body;
+  const { driverId, driverName, vehicle: vehicleInput, deadline } = req.body;
+
+  // Auto-resolve vehicle plate from driver's session/profile if not manually specified
+  let vehicle = vehicleInput;
+  if (!vehicle && driverId) {
+    // Priority 1: Today's active DailyVehicleLog
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayLog = await prisma.dailyVehicleLog.findFirst({
+      where: { driverId, logDate: today, status: 'active' },
+      select: { plateNumber: true },
+    });
+    if (todayLog) {
+      vehicle = todayLog.plateNumber;
+    } else {
+      // Priority 2: Driver's currently assigned vehicle
+      const driver = await prisma.driver.findUnique({
+        where: { id: driverId },
+        include: { vehicle: { select: { plateNumber: true } } },
+      });
+      if (driver?.vehicle) vehicle = driver.vehicle.plateNumber;
+    }
+  }
+
   const order = await prisma.shippingOrder.update({
     where: { id: req.params.id },
     data: {
@@ -283,4 +311,78 @@ export const returnShipping = asyncHandler(async (req: AuthRequest, res: Respons
   emitSync(req, 'inventory_updated', {});
   emitSync(req, 'order_updated', { type: 'return' });
   sendSuccess(res, null, 200, "Hoàn kho thành công");
+});
+
+// ── Picking Slip ───────────────────────────────────────────
+
+/** Helper to load shipping + order data for picking slip */
+async function getShippingWithOrder(shippingId: string) {
+  const shipping = await prisma.shippingOrder.findUnique({
+    where: { id: shippingId },
+    include: { items: true },
+  });
+  if (!shipping) return null;
+
+  const order = await prisma.order.findUnique({
+    where: { id: shipping.orderId },
+    include: { items: true },
+  });
+
+  return { shipping, order };
+}
+
+/** GET /api/shipping/:id/picking-slip/preview — HTML preview */
+export const previewPickingSlip = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const data = await getShippingWithOrder(req.params.id);
+  if (!data) { sendError(res, 'Shipping order not found', 404); return; }
+
+  const slipData = buildPickingSlipData(data.shipping, data.order);
+  const html = renderPickingSlipHTML(slipData);
+  res.setHeader('Content-Type', 'text/html');
+  res.send(html);
+});
+
+/** GET /api/shipping/:id/picking-slip/pdf — Download PDF */
+export const downloadPickingSlipPDF = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const data = await getShippingWithOrder(req.params.id);
+  if (!data) { sendError(res, 'Shipping order not found', 404); return; }
+
+  const slipData = buildPickingSlipData(data.shipping, data.order);
+
+  try {
+    const pdfBuffer = await generatePickingSlipPDF(slipData);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=Phieu_lay_hang_${data.shipping.code}.pdf`
+    );
+    res.send(pdfBuffer);
+  } catch (err: any) {
+    if (err.message?.includes('Puppeteer')) {
+      const html = renderPickingSlipHTML(slipData);
+      const printHtml = html.replace(
+        '</body>',
+        `<script>
+          window.onload = function() {
+            if (confirm('Puppeteer không khả dụng. Mở trang in để tạo PDF?')) {
+              window.print();
+            }
+          };
+        </script></body>`
+      );
+      res.setHeader('Content-Type', 'text/html');
+      res.send(printHtml);
+      return;
+    }
+    throw err;
+  }
+});
+
+/** GET /api/shipping/:id/picking-slip/data — JSON data for frontend rendering */
+export const getPickingSlipData = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const data = await getShippingWithOrder(req.params.id);
+  if (!data) { sendError(res, 'Shipping order not found', 404); return; }
+
+  const slipData = buildPickingSlipData(data.shipping, data.order);
+  sendSuccess(res, slipData);
 });

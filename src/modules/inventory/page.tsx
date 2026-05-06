@@ -2,8 +2,9 @@ import React, { useState, useMemo } from 'react';
 import { 
   Search, Plus, QrCode, History, MapPin, 
   Truck, ClipboardCheck, PackageCheck, ChevronRight,
-  BarChart3, Layers, AlertTriangle
+  BarChart3, Layers, AlertTriangle, PackagePlus, Download, Loader2
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -19,8 +20,9 @@ import InventorySummaryTab from './components/InventorySummaryTab';
 import DefectiveRollsTab from './components/DefectiveRollsTab';
 
 const InventoryPage: React.FC = () => {
+  const { t } = useTranslation();
   const { rolls, loading } = useInventory();
-  const [activeTab, setActiveTab] = useState<'status' | 'positions' | 'audit' | 'summary' | 'storage' | 'defective'>('status');
+  const [activeTab, setActiveTab] = useState<'status' | 'positions' | 'audit' | 'summary' | 'storage' | 'defective'>('summary');
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -31,6 +33,9 @@ const InventoryPage: React.FC = () => {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isCheckOpen, setIsCheckOpen] = useState(false);
   const [selectedRoll, setSelectedRoll] = useState<ProductRoll | null>(null);
+
+  const [exporting, setExporting] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     const summary: Record<string, InventorySummary> = {};
@@ -51,17 +56,74 @@ const InventoryPage: React.FC = () => {
 
   const getStatusBadge = (status: RollStatus) => {
     switch (status) {
-      case 'trong_kho': return <Badge variant="green">Trong kho</Badge>;
-      case 'da_giu_cho_don': return <Badge variant="blue">Đã giữ</Badge>;
-      case 'da_xuat_kho': return <Badge variant="gray">Đã xuất</Badge>;
-      case 'loi_hong': return <Badge variant="red">Lỗi/Hỏng</Badge>;
-      case 'dang_san_xuat': return <Badge variant="yellow">Đang SX</Badge>;
-      case 'hoan_tra': return <Badge variant="purple">Hoàn trả</Badge>;
+      case 'trong_kho': return <Badge variant="green">{t('status.trong_kho')}</Badge>;
+      case 'da_giu_cho_don': return <Badge variant="blue">{t('status.da_giu_cho_don')}</Badge>;
+      case 'da_xuat_kho': return <Badge variant="gray">{t('status.da_xuat_kho')}</Badge>;
+      case 'loi_hong': return <Badge variant="red">{t('status.loi_hong')}</Badge>;
+      case 'dang_san_xuat': return <Badge variant="yellow">{t('status.dang_san_xuat')}</Badge>;
+      case 'hoan_tra': return <Badge variant="purple">{t('status.hoan_tra')}</Badge>;
       default: return <Badge variant="gray">{status}</Badge>;
     }
   };
 
   const handleShowDetail = (roll: ProductRoll) => { setSelectedRoll(roll); setIsDetailOpen(true); };
+
+  const handleExportExcel = async () => {
+    if (filteredRolls.length === 0) {
+      alert("Không có dữ liệu để xuất");
+      return;
+    }
+    
+    setExporting(true);
+    try {
+      const XLSX = await import('xlsx');
+      
+      const exportData = filteredRolls.map((roll, index) => ({
+        'STT': index + 1,
+        'SKU': roll.productName, // Hoặc ghép thêm thuộc tính nếu cần
+        'XƯỞNG': roll.positionWarehouse || roll.supplier || '',
+        'TÊN SP': roll.productName,
+        'SUB-SKU': roll.code || roll.qrCode,
+        'MÀU SẮC': '', // Không có trường màu sắc trong DB hiện tại
+        'QUY CÁCH': roll.specification || '',
+        'THÔNG SỐ KHÁC': roll.weight ? roll.weight.toString() : '',
+        'GIÁ VỐN': '', // Không có giá vốn
+        'Ghi chú': roll.productionDate ? formatDate(roll.productionDate) : '',
+        'NOTE': t(`status.${roll.status}`) // Tạm dùng status cho Note hoặc để trống
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(exportData);
+      
+      const colWidths = [
+        { wch: 5 },  // STT
+        { wch: 30 }, // SKU
+        { wch: 10 }, // XƯỞNG
+        { wch: 15 }, // TÊN SP
+        { wch: 30 }, // SUB-SKU
+        { wch: 15 }, // MÀU SẮC
+        { wch: 20 }, // QUY CÁCH
+        { wch: 20 }, // THÔNG SỐ KHÁC
+        { wch: 15 }, // GIÁ VỐN
+        { wch: 20 }, // Ghi chú
+        { wch: 20 }  // NOTE
+      ];
+      worksheet['!cols'] = colWidths;
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Inventory');
+      
+      const dateStr = new Date().toISOString().split('T')[0];
+      XLSX.writeFile(workbook, `inventory_report_${dateStr}.xlsx`);
+      
+      setToastMessage("Xuất file thành công!");
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (error) {
+      console.error("Export error:", error);
+      alert("Lỗi khi xuất file");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   if (loading) return <LoadingSpinner />;
 
@@ -69,30 +131,34 @@ const InventoryPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 font-sans tracking-tight">Quản lý Tồn kho</h2>
-          <p className="text-gray-500 text-sm">Quản lý vị trí, trạng thái và lịch sử thành phẩm</p>
+          <h2 className="text-2xl font-bold text-gray-900 font-sans tracking-tight">{t('inventory.title')}</h2>
+          <p className="text-gray-500 text-sm">{t('inventory.subtitle')}</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setIsCheckOpen(true)} className="gap-2 border-slate-200"><ClipboardCheck className="w-4 h-4" /><span>Kiểm kê kho</span></Button>
-          <Button variant="secondary" className="gap-2 border-slate-200"><Truck className="w-4 h-4" /><span>Xác nhận xuất</span></Button>
-          <Button className="gap-2 bg-blue-600 shadow-md shadow-blue-200"><QrCode className="w-4 h-4" /><span>Scan QR Nhập kho</span></Button>
+          <Button variant="secondary" onClick={handleExportExcel} disabled={exporting} className="gap-2 border-slate-200 text-green-700 hover:bg-green-50 hover:text-green-800">
+            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            <span>Xuất Excel</span>
+          </Button>
+          <Button variant="secondary" onClick={() => setIsCheckOpen(true)} className="gap-2 border-slate-200"><ClipboardCheck className="w-4 h-4" /><span>{t('inventory.inventory_check')}</span></Button>
+          <Button variant="secondary" className="gap-2 border-slate-200"><Truck className="w-4 h-4" /><span>{t('inventory.confirm_export')}</span></Button>
+          <Button className="gap-2 bg-blue-600 shadow-md shadow-blue-200"><QrCode className="w-4 h-4" /><span>{t('inventory.scan_qr_stock')}</span></Button>
         </div>
       </div>
 
       {/* Summary Stats Overview */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'Tổng tồn thực tế', count: rolls.filter(r => ['trong_kho', 'da_giu_cho_don'].includes(r.status)).length, color: 'blue', filter: 'All' },
-          { label: 'Tồn khả dụng', count: rolls.filter(r => r.status === 'trong_kho').length, color: 'green', filter: 'trong_kho' },
-          { label: 'Đã giữ đơn', count: rolls.filter(r => r.status === 'da_giu_cho_don').length, color: 'orange', filter: 'da_giu_cho_don' },
-          { label: 'Lỗi / Hỏng', count: rolls.filter(r => r.status === 'loi_hong').length, color: 'red', filter: 'loi_hong' },
+          { label: t('inventory.total_physical'), count: rolls.filter(r => ['trong_kho', 'da_giu_cho_don'].includes(r.status)).length, color: 'blue', filter: 'All' },
+          { label: t('inventory.available_stock'), count: rolls.filter(r => r.status === 'trong_kho').length, color: 'green', filter: 'trong_kho' },
+          { label: t('inventory.reserved'), count: rolls.filter(r => r.status === 'da_giu_cho_don').length, color: 'orange', filter: 'da_giu_cho_don' },
+          { label: t('inventory.defective'), count: rolls.filter(r => r.status === 'loi_hong').length, color: 'red', filter: 'loi_hong' },
         ].map((s, i) => (
           <Card key={i}
             className={`p-4 border-l-4 border-${s.color}-500 bg-${s.color}-50/10 cursor-pointer transition-all hover:shadow-md hover:scale-[1.02] ${(activeTab === 'status' && statusFilter === s.filter) || (s.filter === 'loi_hong' && activeTab === 'defective') ? `ring-2 ring-${s.color}-400 shadow-md` : ''}`}
             onClick={() => { if (s.filter === 'loi_hong') { setActiveTab('defective'); } else { setActiveTab('status'); setStatusFilter(s.filter); } }}
           >
             <p className="text-xs text-gray-500 font-bold uppercase mb-1">{s.label}</p>
-            <p className="text-2xl font-bold text-gray-900">{s.count} <span className="text-sm font-normal text-gray-500">cuộn</span></p>
+            <p className="text-2xl font-bold text-gray-900">{s.count} <span className="text-sm font-normal text-gray-500">{t('common.rolls')}</span></p>
           </Card>
         ))}
       </div>
@@ -100,11 +166,11 @@ const InventoryPage: React.FC = () => {
       {/* Tabs */}
       <div className="flex border-b border-gray-200 gap-8 overflow-x-auto custom-scrollbar">
         {[
-          { key: 'status' as const, label: 'Danh sách cuộn', icon: History },
-          { key: 'defective' as const, label: 'Lỗi / Hỏng', icon: AlertTriangle },
-          { key: 'summary' as const, label: 'Tổng hợp tồn', icon: BarChart3 },
-          { key: 'positions' as const, label: 'Sơ đồ kho', icon: MapPin },
-          { key: 'storage' as const, label: 'Diện tích kho', icon: Layers },
+          { key: 'summary' as const, label: t('inventory.summary_tab'), icon: BarChart3 },
+          { key: 'storage' as const, label: t('inventory.storage_tab'), icon: Layers },
+          { key: 'positions' as const, label: t('inventory.map_tab'), icon: MapPin },
+          { key: 'defective' as const, label: t('inventory.defective_tab'), icon: AlertTriangle },
+          { key: 'status' as const, label: t('inventory.roll_list'), icon: History },
         ].map(tab => (
           <button key={tab.key} onClick={() => setActiveTab(tab.key)} className={`pb-4 text-sm font-bold flex items-center gap-2 transition-colors relative ${activeTab === tab.key ? 'text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}>
             <tab.icon className="w-4 h-4" />{tab.label}
@@ -115,7 +181,7 @@ const InventoryPage: React.FC = () => {
 
       {activeTab === 'storage' && <StorageCapacityTab />}
       {activeTab === 'positions' && <WarehouseMap3D rolls={rolls} onRollClick={(roll) => handleShowDetail(roll as any)} />}
-      {activeTab === 'summary' && <InventorySummaryTab stats={stats} />}
+      {activeTab === 'summary' && <InventorySummaryTab />}
       {activeTab === 'defective' && <DefectiveRollsTab rolls={rolls} onRollClick={handleShowDetail} />}
 
       {activeTab === 'status' && (
@@ -124,32 +190,32 @@ const InventoryPage: React.FC = () => {
             <div className="flex-1 min-w-[200px]">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <Input placeholder="Tìm QR, mã cuộn, sản phẩm..." className="pl-10 h-10" value={searchTerm} onChange={(e: any) => setSearchTerm(e.target.value)} />
+                <Input placeholder={t('inventory.search_placeholder')} className="pl-10 h-10" value={searchTerm} onChange={(e: any) => setSearchTerm(e.target.value)} />
               </div>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Trạng thái</label>
+              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">{t('common.status')}</label>
               <select className="h-10 px-3 bg-gray-50 border border-gray-200 rounded-lg text-sm outline-none" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="All">Tất cả</option>
-                <option value="trong_kho">Trong kho</option>
-                <option value="da_giu_cho_don">Đã giữ đơn</option>
-                <option value="dang_san_xuat">Đang SX</option>
-                <option value="loi_hong">Lỗi / Hỏng</option>
-                <option value="da_xuat_kho">Đã xuất</option>
-                <option value="hoan_tra">Hoàn trả</option>
+                <option value="All">{t('common.all')}</option>
+                <option value="trong_kho">{t('status.trong_kho')}</option>
+                <option value="da_giu_cho_don">{t('status.da_giu_cho_don')}</option>
+                <option value="dang_san_xuat">{t('status.dang_san_xuat')}</option>
+                <option value="loi_hong">{t('status.loi_hong')}</option>
+                <option value="da_xuat_kho">{t('status.da_xuat_kho')}</option>
+                <option value="hoan_tra">{t('status.hoan_tra')}</option>
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Khu vực</label>
+              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">{t('inventory.region')}</label>
               <select className="h-10 px-3 bg-gray-50 border border-gray-200 rounded-lg text-sm outline-none" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)}>
-                <option value="All">Tất cả khu</option>
+                <option value="All">{t('inventory.all_regions')}</option>
                 <option value="Khu A">Khu A</option>
                 <option value="Khu B">Khu B</option>
                 <option value="Khu C">Khu C</option>
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Ngày SX</label>
+              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">{t('inventory.production_date')}</label>
               <Input type="date" className="h-10 text-sm" value={dateFilter} onChange={(e: any) => setDateFilter(e.target.value)} />
             </div>
           </Card>
@@ -159,18 +225,18 @@ const InventoryPage: React.FC = () => {
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-100">
                   <tr className="text-slate-500 text-[11px] uppercase tracking-wider font-bold">
-                    <th className="px-6 py-4">Sản phẩm & Quy cách</th>
-                    <th className="px-6 py-4">Mã Cuộn / QR</th>
-                    <th className="px-6 py-4">Vị trí</th>
-                    <th className="px-6 py-4 text-center">Thông số</th>
-                    <th className="px-6 py-4">Ngày Sản xuất</th>
-                    <th className="px-6 py-4">Trạng thái</th>
+                    <th className="px-6 py-4">{t('inventory.product_spec')}</th>
+                    <th className="px-6 py-4">{t('inventory.roll_qr')}</th>
+                    <th className="px-6 py-4">{t('inventory.position')}</th>
+                    <th className="px-6 py-4 text-center">{t('inventory.stats')}</th>
+                    <th className="px-6 py-4">{t('inventory.production_date')}</th>
+                    <th className="px-6 py-4">{t('common.status')}</th>
                     <th className="px-6 py-4"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {filteredRolls.length === 0 ? (
-                    <tr><td colSpan={7} className="px-6 py-12 text-center text-slate-400 italic">Không tìm thấy dữ liệu phù hợp</td></tr>
+                    <tr><td colSpan={7} className="px-6 py-12 text-center text-slate-400 italic">{t('inventory.no_rolls')}</td></tr>
                   ) : filteredRolls.map(roll => (
                     <tr key={roll.id} className="hover:bg-blue-50/30 transition-colors group cursor-pointer" onClick={() => handleShowDetail(roll)}>
                       <td className="px-6 py-4">
@@ -213,6 +279,14 @@ const InventoryPage: React.FC = () => {
       )}
 
       <RollDetailModal isOpen={isDetailOpen} onClose={() => setIsDetailOpen(false)} roll={selectedRoll} onTransfer={() => setIsTransferOpen(true)} />
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 bg-green-600 text-white px-4 py-3 rounded-lg shadow-lg shadow-green-200 flex items-center gap-2 animate-in slide-in-from-bottom-5">
+          <PackageCheck className="w-5 h-5" />
+          <span className="font-bold">{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 };

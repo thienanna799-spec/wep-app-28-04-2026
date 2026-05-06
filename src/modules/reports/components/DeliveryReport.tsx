@@ -1,6 +1,7 @@
 import React from 'react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { TrendingUp, TrendingDown, Minus, Clock } from 'lucide-react';
+import ChartZoom from '../../../components/ui/ChartZoom';
 
 interface Props { data: any; loading: boolean }
 
@@ -46,31 +47,35 @@ const DeliveryReport: React.FC<Props> = ({ data, loading }) => {
         {/* Status pie */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <h4 className="text-sm font-bold text-slate-900 mb-4">📊 Phân bổ trạng thái giao hàng</h4>
-          <ResponsiveContainer width="100%" height={260}>
-            <PieChart>
-              <Pie data={statusDistribution} dataKey="count" nameKey="status" cx="50%" cy="50%" outerRadius={90} innerRadius={40}
-                label={({ status, percent }: any) => `${status} ${(percent * 100).toFixed(0)}%`}>
-                {statusDistribution?.map((d: any, i: number) => <Cell key={i} fill={d.color || ['#22c55e', '#3b82f6', '#ef4444', '#94a3b8'][i]} />)}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
+          <ChartZoom title="Phân bổ trạng thái giao hàng" height="260px">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={statusDistribution} dataKey="count" nameKey="status" cx="50%" cy="50%" outerRadius={90} innerRadius={40}
+                  label={({ status, percent }: any) => `${status} ${(percent * 100).toFixed(0)}%`}>
+                  {statusDistribution?.map((d: any, i: number) => <Cell key={i} fill={d.color || ['#22c55e', '#3b82f6', '#ef4444', '#94a3b8'][i]} />)}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </ChartZoom>
         </div>
 
         {/* By driver */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <h4 className="text-sm font-bold text-slate-900 mb-4">🚗 Hiệu suất theo tài xế</h4>
           {byDriver && byDriver.length > 0 ? (
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={byDriver} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis type="number" tick={{ fontSize: 11 }} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={80} />
-                <Tooltip contentStyle={{ borderRadius: 12 }} />
-                <Bar dataKey="delivered" stackId="a" fill="#22c55e" name="Thành công" radius={[0, 0, 0, 0]} />
-                <Bar dataKey="failed" stackId="a" fill="#ef4444" name="Thất bại" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <ChartZoom title="Hiệu suất theo tài xế" height="260px">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={byDriver} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis type="number" tick={{ fontSize: 11 }} />
+                  <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={80} />
+                  <Tooltip contentStyle={{ borderRadius: 12 }} />
+                  <Bar dataKey="delivered" stackId="a" fill="#22c55e" name="Thành công" radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="failed" stackId="a" fill="#ef4444" name="Thất bại" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartZoom>
           ) : (
             <p className="text-sm text-slate-400 text-center py-12">Chưa có dữ liệu tài xế</p>
           )}

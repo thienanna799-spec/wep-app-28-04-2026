@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import { UserProfile } from '../../types/user.types';
@@ -13,9 +14,10 @@ interface AppLayoutProps {
 const AppLayout: React.FC<AppLayoutProps> = ({ profile }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
+  const { t } = useTranslation();
   
   const currentNav = SIDEBAR_CONFIG.find(item => item.path === location.pathname);
-  const pageTitle = currentNav?.label || 'Ứng dụng';
+  const pageTitle = currentNav ? t(currentNav.labelKey) : t('nav.dashboard');
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden">

@@ -10,9 +10,9 @@ import { sendSuccess, sendError } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AuthRequest } from '../middlewares/auth.middleware.js';
 
-/** GET /api/customers?search=&type=&active= */
+/** GET /api/customers?search=&type=&active=&platform=&status=&group=&boss= */
 export const getCustomers = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { search, type, active } = req.query;
+  const { search, type, active, platform, status, group, boss } = req.query;
 
   const where: any = {};
 
@@ -24,11 +24,17 @@ export const getCustomers = asyncHandler(async (req: AuthRequest, res: Response)
       { email: { contains: s } },
       { code: { contains: s } },
       { company: { contains: s } },
+      { recipientName: { contains: s } },
+      { groupName: { contains: s } },
     ];
   }
 
   if (type) where.customerType = String(type);
   if (active !== undefined) where.isActive = active === 'true';
+  if (platform) where.operatingPlatform = { contains: String(platform) };
+  if (status) where.operationalStatus = String(status);
+  if (group) where.groupName = { contains: String(group) };
+  if (boss) where.boss = { contains: String(boss) };
   const province = req.query.province;
   if (province) where.province = { contains: String(province) };
 
@@ -37,6 +43,9 @@ export const getCustomers = asyncHandler(async (req: AuthRequest, res: Response)
     orderBy: { createdAt: 'desc' },
     include: {
       _count: { select: { orders: true } },
+      pricingRules: {
+        orderBy: { updatedAt: 'desc' },
+      },
     },
   });
 
@@ -60,6 +69,9 @@ export const getCustomer = asyncHandler(async (req: AuthRequest, res: Response) 
         },
       },
       _count: { select: { orders: true } },
+      pricingRules: {
+        orderBy: { updatedAt: 'desc' },
+      },
     },
   });
 
@@ -115,24 +127,17 @@ export const searchCustomers = asyncHandler(async (req: AuthRequest, res: Respon
 export const createCustomer = asyncHandler(async (req: AuthRequest, res: Response) => {
   const data = req.body;
 
-  // Check phone duplicate
-  if (data.phone) {
-    const existing = await prisma.customer.findFirst({
-      where: { phone: data.phone, isActive: true },
-    });
-    if (existing) {
-      sendError(res, `Số điện thoại ${data.phone} đã tồn tại (${existing.name} - ${existing.code})`, 409);
-      return;
-    }
-  }
+  // Phone duplicate check removed to allow B2B shared phone numbers
+
+  const { pricingRules, orders, _count, id: _id, createdAt, updatedAt, ...customerData } = data;
 
   // Auto-generate code
   const count = await prisma.customer.count();
-  const code = data.code || `KH-${String(count + 1).padStart(4, '0')}`;
+  const code = customerData.code || `KH-${String(count + 1).padStart(4, '0')}`;
 
   const customer = await prisma.customer.create({
     data: {
-      ...data,
+      ...customerData,
       code,
     },
   });
@@ -156,24 +161,13 @@ export const createCustomer = asyncHandler(async (req: AuthRequest, res: Respons
 export const updateCustomer = asyncHandler(async (req: AuthRequest, res: Response) => {
   const data = req.body;
 
-  // Check phone duplicate (exclude self)
-  if (data.phone) {
-    const existing = await prisma.customer.findFirst({
-      where: {
-        phone: data.phone,
-        isActive: true,
-        id: { not: req.params.id },
-      },
-    });
-    if (existing) {
-      sendError(res, `Số điện thoại ${data.phone} đã tồn tại (${existing.name} - ${existing.code})`, 409);
-      return;
-    }
-  }
+  // Phone duplicate check removed to allow updating existing records with shared phone numbers
+
+  const { pricingRules, orders, _count, id: _id, code, createdAt, updatedAt, ...updateData } = data;
 
   const customer = await prisma.customer.update({
     where: { id: req.params.id },
-    data,
+    data: updateData,
   });
 
   sendSuccess(res, customer, 200, 'Customer updated');

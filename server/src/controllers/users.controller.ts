@@ -25,6 +25,20 @@ export const updateUserRole = asyncHandler(async (req: AuthRequest, res: Respons
     data: { role: role as any },
   });
 
+  // ── When admin approves role → driver, activate the Driver record ──
+  if (role === 'driver') {
+    await prisma.driver.updateMany({
+      where: { userId: req.params.uid },
+      data: { status: 'available' },
+    });
+  } else {
+    // If role changed away from driver, deactivate Driver record
+    await prisma.driver.updateMany({
+      where: { userId: req.params.uid },
+      data: { status: 'inactive' },
+    });
+  }
+
   // Activity log
   await prisma.userActivityLog.create({
     data: {
@@ -36,6 +50,10 @@ export const updateUserRole = asyncHandler(async (req: AuthRequest, res: Respons
       description: `Cập nhật role thành ${role}`,
     },
   });
+
+  // Notify web app for real-time refresh
+  const io = req.app.get('io');
+  if (io) io.emit('user_updated', { type: 'role_changed', uid: req.params.uid, role });
 
   sendSuccess(res, user, 200, 'Role updated');
 });
@@ -58,6 +76,10 @@ export const updateUserStatus = asyncHandler(async (req: AuthRequest, res: Respo
       description: `Trạng thái: ${status}`,
     },
   });
+
+  // Notify web app for real-time refresh
+  const io = req.app.get('io');
+  if (io) io.emit('user_updated', { type: 'status_changed', uid: req.params.uid, status });
 
   sendSuccess(res, user, 200, 'Status updated');
 });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   User, 
   MapPin, 
@@ -11,7 +11,13 @@ import {
   CheckCircle, 
   XCircle, 
   Fuel, 
-  History 
+  History,
+  Image,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  ZoomIn,
+  AlertTriangle,
 } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
@@ -25,9 +31,160 @@ interface DriverDetailProps {
   onClose: () => void;
 }
 
+/* ── Photo Lightbox ─────────────────────────────────────────────── */
+interface PhotoItem {
+  label: string;
+  src: string;
+}
+
+const PhotoLightbox: React.FC<{
+  photos: PhotoItem[];
+  initialIndex: number;
+  onClose: () => void;
+}> = ({ photos, initialIndex, onClose }) => {
+  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const current = photos[currentIndex];
+
+  const goNext = () => setCurrentIndex(i => (i + 1) % photos.length);
+  const goPrev = () => setCurrentIndex(i => (i - 1 + photos.length) % photos.length);
+
+  return (
+    <div 
+      className="fixed inset-0 z-[99999] bg-black/80 backdrop-blur-sm flex items-center justify-center"
+      onClick={onClose}
+    >
+      <div 
+        className="relative max-w-[90vw] max-h-[90vh] flex flex-col items-center"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between w-full mb-4 px-2">
+          <div className="flex items-center gap-3">
+            <span className="text-white/60 text-xs font-mono">{currentIndex + 1}/{photos.length}</span>
+            <span className="text-white font-bold text-sm">{current.label}</span>
+          </div>
+          <button 
+            onClick={onClose} 
+            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Image */}
+        <div className="relative">
+          <img 
+            src={current.src} 
+            alt={current.label} 
+            className="max-w-[85vw] max-h-[75vh] object-contain rounded-2xl shadow-2xl border border-white/10"
+          />
+          
+          {/* Navigation arrows */}
+          {photos.length > 1 && (
+            <>
+              <button 
+                onClick={goPrev}
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 flex items-center justify-center text-white transition-colors"
+              >
+                <ChevronLeft size={20} />
+              </button>
+              <button 
+                onClick={goNext}
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 flex items-center justify-center text-white transition-colors"
+              >
+                <ChevronRight size={20} />
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Thumbnails */}
+        {photos.length > 1 && (
+          <div className="flex gap-2 mt-4">
+            {photos.map((p, i) => (
+              <button
+                key={i}
+                onClick={() => setCurrentIndex(i)}
+                className={`w-16 h-12 rounded-lg overflow-hidden border-2 transition-all ${
+                  i === currentIndex 
+                    ? 'border-blue-500 shadow-lg shadow-blue-500/30 scale-110' 
+                    : 'border-white/20 opacity-60 hover:opacity-100'
+                }`}
+              >
+                <img src={p.src} alt={p.label} className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ── Photo Thumbnail Card ───────────────────────────────────────── */
+const PhotoThumb: React.FC<{
+  label: string;
+  sublabel: string;
+  src?: string;
+  onClick: () => void;
+}> = ({ label, sublabel, src, onClick }) => {
+  if (!src) {
+    return (
+      <div className="flex flex-col items-center justify-center h-28 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50">
+        <AlertTriangle className="w-5 h-5 text-slate-300 mb-1" />
+        <p className="text-[9px] font-bold text-slate-400 uppercase">{label}</p>
+        <p className="text-[8px] text-slate-300">{sublabel}</p>
+        <p className="text-[8px] text-amber-400 mt-1">Chưa có ảnh</p>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      onClick={onClick}
+      className="group relative h-28 rounded-xl overflow-hidden border-2 border-slate-200 hover:border-blue-400 transition-all cursor-pointer"
+    >
+      <img src={src} alt={label} className="w-full h-full object-cover" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-between p-2">
+        <div>
+          <p className="text-[9px] font-bold text-white uppercase">{label}</p>
+          <p className="text-[8px] text-white/70">{sublabel}</p>
+        </div>
+        <ZoomIn className="w-4 h-4 text-white/80" />
+      </div>
+    </button>
+  );
+};
+
+/* ── Main Component ─────────────────────────────────────────────── */
 export const DriverDetail: React.FC<DriverDetailProps> = ({ driver, vehicle, onClose }) => {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  // Build photo list for lightbox
+  const allPhotos: PhotoItem[] = [];
+  if (driver.idCardPhoto) allPhotos.push({ label: 'CCCD — Mặt trước', src: driver.idCardPhoto });
+  if (driver.idCardPhotoBack) allPhotos.push({ label: 'CCCD — Mặt sau', src: driver.idCardPhotoBack });
+  if (driver.licensePhoto) allPhotos.push({ label: 'GPLX — Mặt trước', src: driver.licensePhoto });
+  if (driver.licensePhotoBack) allPhotos.push({ label: 'GPLX — Mặt sau', src: driver.licensePhotoBack });
+
+  const openLightbox = (src: string) => {
+    const idx = allPhotos.findIndex(p => p.src === src);
+    setLightboxIndex(idx >= 0 ? idx : 0);
+  };
+
+  const hasAnyPhoto = allPhotos.length > 0;
+
   return (
     <div className="space-y-6">
+      {/* Lightbox */}
+      {lightboxIndex !== null && allPhotos.length > 0 && (
+        <PhotoLightbox 
+          photos={allPhotos} 
+          initialIndex={lightboxIndex} 
+          onClose={() => setLightboxIndex(null)} 
+        />
+      )}
+
       <div className="flex flex-col md:flex-row gap-6">
         {/* Left: Avatar & Basic Info */}
         <div className="md:w-1/3 flex flex-col items-center">
@@ -123,6 +280,68 @@ export const DriverDetail: React.FC<DriverDetailProps> = ({ driver, vehicle, onC
                 </div>
               ))}
            </div>
+
+           {/* ── Document Photos (CCCD + GPLX, front + back) ──────────── */}
+           <Card className="p-4 bg-slate-50 border-none">
+              <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                 <Image className="w-3 h-3" /> Giấy tờ tài xế
+                 {hasAnyPhoto && (
+                   <span className="text-[9px] bg-blue-50 text-blue-600 font-bold px-2 py-0.5 rounded-full ml-auto">
+                     {allPhotos.length} ảnh · Click để xem
+                   </span>
+                 )}
+              </h4>
+
+              {/* CCCD Row */}
+              <div className="mb-3">
+                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <CreditCard className="w-3 h-3" /> CCCD / Căn cước công dân
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <PhotoThumb 
+                    label="Mặt trước" 
+                    sublabel="CCCD Front" 
+                    src={driver.idCardPhoto} 
+                    onClick={() => driver.idCardPhoto && openLightbox(driver.idCardPhoto)} 
+                  />
+                  <PhotoThumb 
+                    label="Mặt sau" 
+                    sublabel="CCCD Back" 
+                    src={driver.idCardPhotoBack} 
+                    onClick={() => driver.idCardPhotoBack && openLightbox(driver.idCardPhotoBack)} 
+                  />
+                </div>
+              </div>
+
+              {/* GPLX Row */}
+              <div>
+                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <CreditCard className="w-3 h-3" /> GPLX / Giấy phép lái xe
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <PhotoThumb 
+                    label="Mặt trước" 
+                    sublabel="GPLX Front" 
+                    src={driver.licensePhoto} 
+                    onClick={() => driver.licensePhoto && openLightbox(driver.licensePhoto)} 
+                  />
+                  <PhotoThumb 
+                    label="Mặt sau" 
+                    sublabel="GPLX Back" 
+                    src={driver.licensePhotoBack} 
+                    onClick={() => driver.licensePhotoBack && openLightbox(driver.licensePhotoBack)} 
+                  />
+                </div>
+              </div>
+
+              {!hasAnyPhoto && (
+                <div className="mt-3 text-center py-4 bg-amber-50 rounded-xl border border-amber-100">
+                  <AlertTriangle className="w-5 h-5 text-amber-400 mx-auto mb-1" />
+                  <p className="text-xs font-bold text-amber-700">Chưa có ảnh giấy tờ</p>
+                  <p className="text-[10px] text-amber-500 mt-0.5">Tài xế cần tải lên từ ứng dụng DriverGo</p>
+                </div>
+              )}
+           </Card>
 
            <Card className="p-4">
               <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center justify-between">

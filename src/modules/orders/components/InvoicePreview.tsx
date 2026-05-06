@@ -41,7 +41,14 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({ isOpen, onClose, order 
       setLoading(true);
       setTelegramResult(null);
       invoiceService.getData(order.id)
-        .then(setInvoiceData)
+        .then(data => {
+          setInvoiceData(data);
+          if (data.telegramChatId) {
+            setTelegramChatId(data.telegramChatId);
+          } else {
+            setTelegramChatId('');
+          }
+        })
         .catch(err => console.error('Failed to load invoice data:', err))
         .finally(() => setLoading(false));
     }
@@ -49,7 +56,7 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({ isOpen, onClose, order 
 
   if (!order) return null;
 
-  const formatVND = (n: number) => n.toLocaleString('vi-VN') + ' đ';
+  const formatVND = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const handleDownloadPDF = async () => {
     setDownloadLoading(true);
@@ -164,7 +171,7 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({ isOpen, onClose, order 
 
           {/* ── Company + Customer ──────────────────────── */}
           <div className="flex justify-between items-start gap-6">
-            <div className="flex items-center pl-16 w-[55%]">
+            <div className="flex items-center pl-24 w-[55%]">
               <img
                 src="https://lh3.googleusercontent.com/d/1z8H8EFylPDsYjmuZvG8F8REP5dzOgcKw"
                 alt="GEP"
@@ -199,7 +206,7 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({ isOpen, onClose, order 
                   invoiceData.items.map((item, idx) => (
                     <tr key={idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}>
                       <td className="px-3 py-2 text-center text-xs text-slate-400">{item.no}</td>
-                      <td className="px-3 py-2 text-sm font-semibold text-slate-800">{item.productName}</td>
+                      <td className="px-3 py-2 text-sm font-semibold text-slate-800">{item.sku || item.productName}</td>
                       <td className="px-3 py-2 text-center text-sm">{item.quantity}</td>
                       <td className="px-3 py-2 text-center text-xs text-slate-500">{item.unit}</td>
                       <td className="px-3 py-2 text-right text-xs font-mono text-slate-600">{formatVND(item.unitPrice)}</td>

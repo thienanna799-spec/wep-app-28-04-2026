@@ -206,7 +206,37 @@ const ProductionOrdersPage: React.FC<{ profile: UserProfile }> = ({ profile }) =
   const handleStatusUpdate = async (id: string, status: string) => {
     try {
       await updateProductionOrderStatus(id, status as any);
-      refetch();
+      await refetch();
+
+      // ── Auto-create next LSX only when completing (NOT when cancelling) ──
+      if (status === 'completed' && sortedApprovedOrders.length > 0) {
+        // Find the completed PO to know which order it was linked to
+        const completedPO = productionOrders.find(po => po.id === id);
+        // Pick the first order in queue that is NOT the one we just completed
+        const nextOrder = sortedApprovedOrders.find(o => o.id !== completedPO?.orderId);
+        if (nextOrder) {
+          const code = `LSX-${format(new Date(), 'yyyyMMdd-HHmmss')}`;
+          const orderData: any = {
+            code,
+            productionDate: new Date().toISOString(),
+            requiredQuantity: nextOrder.quantity,
+            specs: `Đơn hàng: ${nextOrder.customerName}`,
+            productName: `Đơn hàng: ${nextOrder.customerName}`,
+            status: 'waiting_material',
+            targetRolls: nextOrder.quantity,
+            rollLength: 0,
+            rollWeight: 0,
+            deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+            orderId: nextOrder.id,
+          };
+          try {
+            await createProductionOrder(orderData);
+            refetch();
+          } catch {
+            // silent — don't block the completion flow
+          }
+        }
+      }
     } catch (err: any) {
       alert(`Lỗi cập nhật trạng thái: ${err.message || 'Không xác định'}`);
     }

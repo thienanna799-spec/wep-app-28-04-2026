@@ -21,7 +21,11 @@ async function startServer() {
   
   // Set up Socket.IO
   const io = new SocketIOServer(httpServer, {
-    cors: { origin: [FRONTEND_URL, 'http://localhost:3000', 'http://localhost:4000'], credentials: true }
+    cors: { origin: [FRONTEND_URL, 'http://localhost:3000', 'http://localhost:4000', 'https://gepoder.click', 'https://driver.gepoder.click', 'capacitor://localhost', 'http://localhost'], credentials: true },
+    transports: ['polling', 'websocket'],
+    allowUpgrades: true,
+    pingTimeout: 60000,
+    pingInterval: 25000,
   });
 
   // Make io available to routes
@@ -42,8 +46,8 @@ async function startServer() {
   });
 
   // ── Core Middleware ──────────────────────────────────────
-  app.use(cors({ origin: [FRONTEND_URL, 'http://localhost:3000', 'http://localhost:4000'], credentials: true }));
-  app.use(express.json({ limit: '10mb' }));
+  app.use(cors({ origin: [FRONTEND_URL, 'http://localhost:3000', 'http://localhost:4000', 'https://gepoder.click', 'https://driver.gepoder.click', 'capacitor://localhost', 'http://localhost'], credentials: true }));
+  app.use(express.json({ limit: '25mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
 
@@ -67,7 +71,7 @@ async function startServer() {
   // ── Error Handling ──────────────────────────────────────
   app.use(errorMiddleware);
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, () => {
     console.log(`\n🚀 Backend API running at http://localhost:${PORT}`);
     console.log(`   API:      http://localhost:${PORT}/api`);
     console.log(`   Frontend: ${FRONTEND_URL}`);

@@ -51,6 +51,9 @@ export interface ProductRoll {
   }[];
   orderId?: string; // Đơn hàng đã gán
   materialId?: string;
+  sourceType?: 'production' | 'manual';
+  supplier?: string;
+  importBatchId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -84,3 +87,25 @@ export interface StorageCapacity {
   used_slots: number;
   usage_percent: number;
 }
+
+// ── Import Batches ─────────────────────────────────────
+export interface ImportBatch {
+  id: string;
+  productName: string;
+  sku?: string;
+  subSku?: string;
+  specification: string;
+  color?: string;
+  otherSpecs?: string;
+  costPrice?: number;
+  quantity: number;
+  supplier?: string;
+  note?: string;
+  createdBy: string;
+  createdByName?: string;
+  createdAt: string;
+  rolls?: ProductRoll[];
+  _count?: { rolls: number };
+  statusCounts?: Record<string, number>;
+}
+

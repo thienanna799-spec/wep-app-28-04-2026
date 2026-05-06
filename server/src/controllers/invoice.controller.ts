@@ -125,7 +125,7 @@ export const sendInvoiceViaTelegram = asyncHandler(async (req: AuthRequest, res:
     console.warn('[Invoice] PDF generation failed, sending text-only:', err.message);
   }
 
-  const formatVND = (n: number) => n.toLocaleString('vi-VN') + ' đ';
+  const formatVND = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const sent = await sendInvoiceNotification(
     {
@@ -181,7 +181,7 @@ export async function autoSendInvoiceOnShipping(orderId: string, updatedBy: stri
       // PDF not available, send text only
     }
 
-    const formatVND = (n: number) => n.toLocaleString('vi-VN') + ' đ';
+    const formatVND = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     await sendInvoiceNotification(
       {

@@ -1,10 +1,20 @@
-import React from 'react';
-import { Clock, User, MapPin, Phone, FileText, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Clock, User, MapPin, Phone, FileText, CheckCircle2, Camera, X } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import Badge from '../../../components/ui/Badge';
 import { Order, OrderItem, OrderLog, OrderStatus, OrderPriority } from '../../../types/order.types';
 import { formatDate, formatDateTime, formatCurrency } from '../../../utils/format';
+import api from '../../../services/api';
+
+interface DeliveryProof {
+  id: string;
+  fileType: string;
+  fileName: string;
+  fileUrl: string;
+  uploadedBy: string;
+  createdAt: string;
+}
 
 interface OrderDetailModalProps {
   isOpen: boolean;
@@ -48,6 +58,19 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   isOpen, onClose, order, items, logs, isAdmin,
   onApprove, onReject, onCancel, onInvoice
 }) => {
+  const [proofs, setProofs] = useState<DeliveryProof[]>([]);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && order) {
+      api.get<DeliveryProof[]>(`/orders/${order.id}/delivery-proofs`)
+        .then(setProofs)
+        .catch(() => setProofs([]));
+    } else {
+      setProofs([]);
+    }
+  }, [isOpen, order?.id]);
+
   if (!order) return null;
 
   return (
@@ -103,6 +126,26 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             </div>
           </div>
 
+          {/* Payment Status */}
+          <div className={`p-3 rounded-xl border flex items-center justify-between ${
+            order.paymentStatus === 'da_thanh_toan'
+              ? 'bg-green-50 border-green-200'
+              : 'bg-red-50 border-red-200'
+          }`}>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className={`w-5 h-5 ${order.paymentStatus === 'da_thanh_toan' ? 'text-green-600' : 'text-red-400'}`} />
+              <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase">Thanh toán</p>
+                <p className={`text-sm font-bold ${order.paymentStatus === 'da_thanh_toan' ? 'text-green-700' : 'text-red-600'}`}>
+                  {order.paymentStatus === 'da_thanh_toan' ? '✅ Đã thanh toán' : '⏳ Chưa thanh toán'}
+                </p>
+              </div>
+            </div>
+            {order.totalRevenue && (
+              <p className="text-lg font-black text-slate-800">{formatCurrency(order.totalRevenue)}</p>
+            )}
+          </div>
+
           {/* Items Table */}
           <div className="space-y-3">
             <h3 className="text-xs font-bold text-slate-400 uppercase border-b border-slate-100 pb-2">Hàng hóa yêu cầu</h3>
@@ -146,6 +189,44 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Delivery Proof Photos */}
+          {proofs.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
+                <Camera className="w-4 h-4 text-green-500" />
+                <h3 className="text-xs font-bold text-slate-400 uppercase">Chứng từ giao hàng</h3>
+                <span className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" /> {proofs.length} file
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {proofs.map((proof) => (
+                  <div
+                    key={proof.id}
+                    className="group relative rounded-xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-md transition-all cursor-pointer"
+                    onClick={() => setPreviewUrl(proof.fileUrl)}
+                  >
+                    {proof.fileType === 'image' ? (
+                      <img src={proof.fileUrl} alt={proof.fileName} className="w-full h-24 object-cover" />
+                    ) : (
+                      <video src={proof.fileUrl} className="w-full h-24 object-cover" />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-1.5">
+                      <p className="text-white text-[9px] font-bold truncate">{proof.uploadedBy} · {formatDateTime(proof.createdAt)}</p>
+                    </div>
+                    <div className="absolute top-1 left-1">
+                      <span className={`px-1 py-0.5 text-[8px] font-bold rounded-full ${
+                        proof.fileType === 'video' ? 'bg-purple-500 text-white' : 'bg-blue-500 text-white'
+                      }`}>
+                        {proof.fileType === 'video' ? '🎥' : '📷'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Timeline & Progress */}
@@ -192,6 +273,26 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Full-screen Preview */}
+      {previewUrl && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setPreviewUrl(null)}
+        >
+          <button
+            className="absolute top-4 right-4 p-2 bg-white/20 rounded-full text-white hover:bg-white/40 transition-colors"
+            onClick={() => setPreviewUrl(null)}
+          >
+            <X className="w-6 h-6" />
+          </button>
+          {previewUrl.startsWith('data:video') ? (
+            <video src={previewUrl} controls autoPlay className="max-w-full max-h-[90vh] rounded-xl" onClick={(e) => e.stopPropagation()} />
+          ) : (
+            <img src={previewUrl} alt="Preview" className="max-w-full max-h-[90vh] rounded-xl object-contain" onClick={(e) => e.stopPropagation()} />
+          )}
+        </div>
+      )}
     </Modal>
   );
 };

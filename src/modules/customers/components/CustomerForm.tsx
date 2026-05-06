@@ -10,11 +10,11 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Loader2, AlertTriangle } from 'lucide-react';
+import { Loader2, AlertTriangle, X, Check } from 'lucide-react';
 import Input from '../../../components/ui/Input';
 import Button from '../../../components/ui/Button';
 import Modal from '../../../components/ui/Modal';
-import { Customer, BankAccount } from '../types';
+import { Customer, BankAccount, PricingRule, PLATFORM_OPTIONS } from '../types';
 import { customerService, bankAccountService } from '../services/customer.service';
 import { PROVINCES } from '../constants';
 
@@ -30,7 +30,101 @@ const emptyForm = (): Partial<Customer> => ({
   customerType: 'ca_nhan', company: '', taxCode: '', contactPerson: '',
   preferredPayment: 'cod', bankAccountNumber: '', bankName: '', bankAccountHolder: '',
   telegramChatId: '', notes: '',
+  // CRM fields
+  recipientName: '', groupName: '', groupChatLink: '', operatingPlatform: '', customerCharacteristics: '',
+  gipCode: '', product: '', operationalStatus: 'active', boss: '', tag: '',
 });
+
+/* ── Editable Pricing Section ──────────────────────────── */
+const PricingSection: React.FC<{ rules: PricingRule[]; onSaved: () => void }> = ({ rules, onSaved }) => {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editPrice, setEditPrice] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const startEdit = (pr: PricingRule) => {
+    setEditingId(pr.id);
+    setEditPrice(String(pr.price));
+  };
+  const cancelEdit = () => { setEditingId(null); setEditPrice(''); };
+
+  const saveEdit = async (prId: string) => {
+    const price = Number(editPrice.replace(/[,\s]/g, ''));
+    if (isNaN(price) || price < 0) { alert('Giá không hợp lệ'); return; }
+    setSaving(true);
+    try {
+      await customerService.updatePricingRule(prId, price);
+      setEditingId(null);
+      onSaved();
+    } catch (err: any) {
+      alert('Lỗi: ' + (err.message || ''));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent, prId: string) => {
+    if (e.key === 'Enter') saveEdit(prId);
+    if (e.key === 'Escape') cancelEdit();
+  };
+
+  return (
+    <div className="md:col-span-2 mt-2">
+      <div className="flex items-center gap-2 mb-2">
+        <span className="text-xs font-bold text-amber-600 uppercase tracking-wider">💰 Bảng giá theo SKU</span>
+        <span className="text-[10px] bg-amber-50 text-amber-700 font-bold px-2 py-0.5 rounded-full">{rules.length} SKU</span>
+        <span className="text-[10px] text-slate-400 ml-auto">Click giá để sửa</span>
+      </div>
+      <div className="border border-amber-100 rounded-xl overflow-hidden bg-amber-50/30">
+        <table className="w-full text-left">
+          <thead className="bg-amber-50">
+            <tr>
+              <th className="px-3 py-2 text-[10px] font-bold text-amber-700 uppercase w-8">#</th>
+              <th className="px-3 py-2 text-[10px] font-bold text-amber-700 uppercase">SKU</th>
+              <th className="px-3 py-2 text-[10px] font-bold text-amber-700 uppercase text-right">Giá bán</th>
+              <th className="px-3 py-2 text-[10px] font-bold text-amber-700 uppercase text-right">Người sửa</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-amber-100">
+            {rules.map((pr, idx) => (
+              <tr key={pr.id} className="bg-white hover:bg-amber-50/50 transition-colors">
+                <td className="px-3 py-2 text-[11px] text-slate-400 font-mono">{idx + 1}</td>
+                <td className="px-3 py-2 text-xs font-mono font-bold text-slate-800">{pr.sku}</td>
+                <td className="px-3 py-2 text-right">
+                  {editingId === pr.id ? (
+                    <div className="flex items-center gap-1 justify-end">
+                      <input type="text" value={editPrice} onChange={e => setEditPrice(e.target.value)}
+                        onKeyDown={e => handleKeyDown(e, pr.id)} autoFocus
+                        className="w-24 text-xs text-right font-bold border border-amber-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-amber-400/50 bg-white" />
+                      <button onClick={() => saveEdit(pr.id)} disabled={saving}
+                        className="p-1 text-green-600 hover:bg-green-50 rounded-lg" title="Lưu (Enter)">
+                        {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                      </button>
+                      <button onClick={cancelEdit} className="p-1 text-slate-400 hover:bg-slate-100 rounded-lg" title="Hủy (Esc)">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button onClick={() => startEdit(pr)}
+                      className="text-xs font-bold text-amber-700 hover:text-amber-900 hover:bg-amber-100 px-2 py-0.5 rounded cursor-pointer transition-all"
+                      title="Click để sửa giá">
+                      {pr.price.toLocaleString('vi-VN')}
+                    </button>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-right">
+                  <div className="text-[10px] text-slate-400 leading-tight">
+                    {pr.updatedByName && <span className="font-medium text-slate-600 block">{pr.updatedByName}</span>}
+                    <span>{new Date(pr.updatedAt).toLocaleDateString('vi-VN')}</span>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
 
 const CustomerForm: React.FC<Props> = ({ isOpen, onClose, customer, onSaved }) => {
   const [formData, setFormData] = useState<Partial<Customer>>(emptyForm());
@@ -185,6 +279,72 @@ const CustomerForm: React.FC<Props> = ({ isOpen, onClose, customer, onSaved }) =
           </div>
         </>)}
 
+        {/* ── CRM Fields ─────────────────────────────── */}
+        <div className="md:col-span-2 border-t border-slate-100 pt-4 mt-2">
+          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Thông tin CRM</p>
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-500 mb-1 block">Người nhận (Recipient)</label>
+          <Input value={formData.recipientName || ''} onChange={(e: any) => setField('recipientName', e.target.value)} placeholder="Tên người nhận hàng" />
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-500 mb-1 block">Nhóm (Group)</label>
+          <Input value={formData.groupName || ''} onChange={(e: any) => setField('groupName', e.target.value)} placeholder="Đại lý cấp 1, Khách lẻ..." />
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-500 mb-1 block">🔗 Link nhóm chat</label>
+          <Input value={formData.groupChatLink || ''} onChange={(e: any) => setField('groupChatLink', e.target.value)} placeholder="https://zalo.me/g/... hoặc https://t.me/..." />
+          <p className="text-[10px] text-slate-400 mt-1">Link nhóm Zalo / Messenger / Telegram (click tên KH để mở)</p>
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-500 mb-1 block">Nền tảng (Platform)</label>
+          <select value={formData.operatingPlatform || ''} onChange={(e) => setField('operatingPlatform', e.target.value)}
+            className="w-full h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+            <option value="">-- Chọn --</option>
+            {PLATFORM_OPTIONS.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-500 mb-1 block">Trạng thái hoạt động</label>
+          <select value={formData.operationalStatus || 'active'} onChange={(e) => setField('operationalStatus', e.target.value)}
+            className="w-full h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+            <option value="active">🟢 Hoạt động</option>
+            <option value="inactive">🟡 Tạm dừng</option>
+            <option value="stopped">🔴 Đã ngừng</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-500 mb-1 block">Sản phẩm chính</label>
+          <Input value={formData.product || ''} onChange={(e: any) => setField('product', e.target.value)} placeholder="Băng dính, Màng co..." />
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-500 mb-1 block">GIP Code</label>
+          <Input value={formData.gipCode || ''} onChange={(e: any) => setField('gipCode', e.target.value)} placeholder="GIP-001" />
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-500 mb-1 block">Boss (Phụ trách)</label>
+          <Input value={formData.boss || ''} onChange={(e: any) => setField('boss', e.target.value)} placeholder="Tên người phụ trách" />
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-500 mb-1 block">Tag</label>
+          <Input value={formData.tag || ''} onChange={(e: any) => setField('tag', e.target.value)} placeholder="VIP, Tiềm năng..." />
+        </div>
+
+        <div className="md:col-span-2">
+          <label className="text-xs font-bold text-slate-500 mb-1 block">Đặc điểm KH</label>
+          <textarea value={formData.customerCharacteristics || ''} onChange={(e) => setField('customerCharacteristics', e.target.value)} rows={2}
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm resize-none focus:ring-2 focus:ring-blue-500/20 outline-none" placeholder="Mô tả đặc điểm khách hàng..." />
+        </div>
+
         {/* Payment preference */}
         <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
@@ -256,6 +416,17 @@ const CustomerForm: React.FC<Props> = ({ isOpen, onClose, customer, onSaved }) =
           <textarea value={formData.notes || ''} onChange={(e) => setField('notes', e.target.value)} rows={2}
             className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm resize-none focus:ring-2 focus:ring-blue-500/20 outline-none" />
         </div>
+
+        {/* ── Pricing Rules (EDITABLE in edit mode) ── */}
+        {isEdit && customer?.pricingRules && customer.pricingRules.length > 0 && (
+          <PricingSection rules={customer.pricingRules} onSaved={onSaved} />
+        )}
+
+        {isEdit && (!customer?.pricingRules || customer.pricingRules.length === 0) && (
+          <div className="md:col-span-2 mt-2 p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
+            <p className="text-xs text-slate-400">Chưa có giá bán — Dùng "Import giá bán" để thêm</p>
+          </div>
+        )}
       </div>
     </Modal>
   );

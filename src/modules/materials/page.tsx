@@ -3,6 +3,7 @@ import {
   Plus, Search, Filter, Download, 
   ArrowUpRight, ArrowDownLeft
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -20,6 +21,7 @@ import ImageLightbox from './components/ImageLightbox';
 import BomView from './components/BomView';
 
 const MaterialsPage: React.FC = () => {
+  const { t } = useTranslation();
   const { materials, loading, error, refetch } = useMaterialsModule();
   const [activeTab, setActiveTab] = useState<'list' | 'transactions' | 'bom'>('list');
   
@@ -61,8 +63,8 @@ const MaterialsPage: React.FC = () => {
   const [exportSaving, setExportSaving] = useState(false);
 
   const MATERIAL_GROUPS = [
-    'Hạt nhựa', 'Màng PE', 'Giấy carton', 'Băng keo', 'Tem QR', 
-    'Bao bì đóng gói', 'Lõi giấy', 'Mực in', 'Pallet', 'Phụ kiện khác'
+    t('materials.groups.plastic_pellet'), t('materials.groups.pe_film'), t('materials.groups.carton'), t('materials.groups.tape'), t('materials.groups.qr_label'), 
+    t('materials.groups.packaging'), t('materials.groups.paper_core'), t('materials.groups.ink'), t('materials.groups.pallet'), t('materials.groups.other')
   ];
 
   const filteredMaterials = materials.filter(m => {
@@ -102,13 +104,13 @@ const MaterialsPage: React.FC = () => {
       setIsFormOpen(false);
       refetch();
     } catch (err) {
-      alert('Lỗi lưu thông tin: ' + err);
+      alert(t('materials.save_error') + ': ' + err);
     }
   };
 
   const handleImport = async () => {
     const validItems = importItems.filter(i => i.materialId && i.quantity > 0);
-    if (validItems.length === 0) { alert('Vui lòng thêm ít nhất 1 mặt hàng hợp lệ'); return; }
+    if (validItems.length === 0) { alert(t('materials.valid_item_required')); return; }
     setImportSaving(true);
     try {
       await materialsService.createTransaction({
@@ -120,13 +122,13 @@ const MaterialsPage: React.FC = () => {
       setImportItems([]); setImportSupplier(''); setImportRef(''); setImportNotes('');
       window.location.reload();
     } catch (err: any) {
-      alert('Lỗi nhập kho: ' + (err.message || err));
+      alert(t('materials.import_error') + ': ' + (err.message || err));
     } finally { setImportSaving(false); }
   };
 
   const handleExport = async () => {
     const validItems = exportItems.filter(i => i.materialId && i.quantity > 0);
-    if (validItems.length === 0) { alert('Vui lòng thêm ít nhất 1 mặt hàng hợp lệ'); return; }
+    if (validItems.length === 0) { alert(t('materials.valid_item_required')); return; }
     for (const item of validItems) {
       const mat = materials.find(m => m.id === item.materialId);
       if (mat && item.quantity > mat.currentStock) {
@@ -145,7 +147,7 @@ const MaterialsPage: React.FC = () => {
       setExportItems([]); setExportRef(''); setExportNotes('');
       window.location.reload();
     } catch (err: any) {
-      alert('Lỗi xuất kho: ' + (err.message || err));
+      alert(t('materials.export_error') + ': ' + (err.message || err));
     } finally { setExportSaving(false); }
   };
 
@@ -155,18 +157,18 @@ const MaterialsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 font-sans tracking-tight">Quản lý Nguyên liệu</h2>
-          <p className="text-gray-500 text-sm">Hệ thống quản lý vật tư và nguyên liệu sản xuất</p>
+          <h2 className="text-2xl font-bold text-gray-900 font-sans tracking-tight">{t('materials.title')}</h2>
+          <p className="text-gray-500 text-sm">{t('materials.subtitle')}</p>
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => setIsImportOpen(true)} className="gap-2 border-green-200 text-green-700 hover:bg-green-50">
-            <ArrowDownLeft className="w-4 h-4" /><span>Nhập kho</span>
+            <ArrowDownLeft className="w-4 h-4" /><span>{t('materials.import_stock')}</span>
           </Button>
           <Button variant="secondary" onClick={() => setIsExportOpen(true)} className="gap-2 border-orange-200 text-orange-700 hover:bg-orange-50">
-            <ArrowUpRight className="w-4 h-4" /><span>Xuất kho</span>
+            <ArrowUpRight className="w-4 h-4" /><span>{t('materials.export_stock')}</span>
           </Button>
           <Button onClick={() => handleOpenForm()} className="gap-2 shadow-lg shadow-blue-600/20">
-            <Plus className="w-4 h-4" /><span>Nguyên liệu mới</span>
+            <Plus className="w-4 h-4" /><span>{t('materials.new_material')}</span>
           </Button>
         </div>
       </div>
@@ -174,9 +176,9 @@ const MaterialsPage: React.FC = () => {
       {/* Tabs */}
       <div className="flex border-b border-gray-200 gap-8 overflow-x-auto custom-scrollbar">
         {[
-          { key: 'list' as const, label: 'Danh sách tồn kho' },
-          { key: 'transactions' as const, label: 'Lịch sử nhập/xuất' },
-          { key: 'bom' as const, label: 'Định mức nguyên liệu (BOM)' },
+          { key: 'list' as const, label: t('materials.inventory_list') },
+          { key: 'transactions' as const, label: t('materials.transaction_history') },
+          { key: 'bom' as const, label: t('materials.bom') },
         ].map(tab => (
           <button key={tab.key}
             onClick={() => setActiveTab(tab.key)}
@@ -195,21 +197,21 @@ const MaterialsPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <Input placeholder="Tìm tên, mã, NCC..." className="pl-10" value={searchTerm} onChange={(e: any) => setSearchTerm(e.target.value)} />
+                <Input placeholder={t('materials.search_placeholder')} className="pl-10" value={searchTerm} onChange={(e: any) => setSearchTerm(e.target.value)} />
               </div>
               <select className="w-full px-4 py-2 bg-white border border-gray-200 rounded-lg outline-none focus:border-blue-500 transition-colors text-sm" value={selectedGroup} onChange={(e) => setSelectedGroup(e.target.value)}>
-                <option value="All">Tất cả nhóm</option>
+                <option value="All">{t('common.all_groups')}</option>
                 {MATERIAL_GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
               </select>
               <select className="w-full px-4 py-2 bg-white border border-gray-200 rounded-lg outline-none focus:border-blue-500 transition-colors text-sm" value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)}>
-                <option value="All">Tất cả trạng thái</option>
-                <option value="còn hàng">Còn hàng</option>
-                <option value="sắp hết">Sắp hết</option>
-                <option value="hết hàng">Hết hàng</option>
-                <option value="ngừng sử dụng">Ngừng sử dụng</option>
+                <option value="All">{t('common.all_statuses')}</option>
+                <option value="còn hàng">{t('materials.in_stock')}</option>
+                <option value="sắp hết">{t('materials.low_stock')}</option>
+                <option value="hết hàng">{t('materials.out_of_stock')}</option>
+                <option value="ngừng sử dụng">{t('materials.discontinued')}</option>
               </select>
               <div className="flex gap-2">
-                <Button variant="secondary" className="flex-1 gap-2"><Filter className="w-4 h-4" /><span>Nâng cao</span></Button>
+                <Button variant="secondary" className="flex-1 gap-2"><Filter className="w-4 h-4" /><span>{t('common.advanced')}</span></Button>
                 <Button variant="secondary" className="p-2"><Download className="w-4 h-4" /></Button>
               </div>
             </div>

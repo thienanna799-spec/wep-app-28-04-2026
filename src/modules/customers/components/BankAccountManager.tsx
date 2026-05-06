@@ -12,8 +12,10 @@ import Input from '../../../components/ui/Input';
 import Button from '../../../components/ui/Button';
 import { bankAccountService } from '../services/customer.service';
 import { BankAccount } from '../types';
+import { useTranslation } from 'react-i18next';
 
 const BankAccountManager: React.FC = () => {
+  const { t } = useTranslation();
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -46,7 +48,7 @@ const BankAccountManager: React.FC = () => {
 
   const handleSave = async () => {
     if (!form.bankName.trim() || !form.accountNumber.trim() || !form.accountHolder.trim()) {
-      alert('Vui lòng điền đầy đủ Ngân hàng, Số TK và Chủ TK');
+      alert(t('common.required'));
       return;
     }
     setSaving(true);
@@ -59,18 +61,18 @@ const BankAccountManager: React.FC = () => {
       resetForm();
       loadAccounts();
     } catch (e: any) {
-      alert('Lỗi: ' + (e.message || 'Không thể lưu'));
+      alert(t('common.error') + ': ' + (e.message || ''));
     }
     setSaving(false);
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Xác nhận xóa tài khoản ngân hàng này?')) return;
+    if (!confirm(t('common.confirm') + '?')) return;
     try {
       await bankAccountService.delete(id);
       loadAccounts();
     } catch (e: any) {
-      alert('Lỗi: ' + (e.message || 'Không thể xóa'));
+      alert(t('common.error') + ': ' + (e.message || ''));
     }
   };
 
@@ -83,19 +85,19 @@ const BankAccountManager: React.FC = () => {
             <Building2 className="w-4 h-4 text-blue-600" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-800">Tài khoản Ngân hàng công ty</h3>
-            <p className="text-[10px] text-slate-400">Khai báo TK để tự động điền khi tạo đơn hàng chuyển khoản</p>
+            <h3 className="text-sm font-bold text-slate-800">{t('finance.bank_accounts')}</h3>
+            <p className="text-[10px] text-slate-400">{t('customers.bank_desc')}</p>
           </div>
         </div>
         <Button size="sm" onClick={() => { resetForm(); setShowForm(true); }} className="gap-1 text-xs bg-blue-600 shadow-sm">
-          <Plus className="w-3 h-3" /> Thêm TK
+          <Plus className="w-3 h-3" /> {t('common.add')}
         </Button>
       </div>
 
       {/* Form */}
       {showForm && (
         <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl space-y-3 animate-in fade-in">
-          <p className="text-xs font-bold text-blue-700">{editingId ? 'Sửa tài khoản' : 'Thêm tài khoản mới'}</p>
+          <p className="text-xs font-bold text-blue-700">{editingId ? t('common.edit') : t('common.add')}</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="text-[10px] font-bold text-slate-500 mb-1 block">Tên ngân hàng *</label>
@@ -122,11 +124,11 @@ const BankAccountManager: React.FC = () => {
             </label>
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" onClick={resetForm} className="text-xs">
-                <X className="w-3 h-3 mr-1" /> Hủy
+                <X className="w-3 h-3 mr-1" /> {t('common.cancel')}
               </Button>
               <Button size="sm" onClick={handleSave} disabled={saving} className="text-xs bg-blue-600">
                 {saving ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Check className="w-3 h-3 mr-1" />}
-                {editingId ? 'Cập nhật' : 'Thêm'}
+                {editingId ? t('common.save') : t('common.add')}
               </Button>
             </div>
           </div>
@@ -138,7 +140,7 @@ const BankAccountManager: React.FC = () => {
         <div className="text-center py-4"><Loader2 className="w-5 h-5 animate-spin text-blue-500 mx-auto" /></div>
       ) : accounts.length === 0 ? (
         <div className="text-center py-6 text-slate-400 text-xs italic">
-          Chưa có tài khoản ngân hàng nào. Hãy thêm TK để sử dụng khi tạo đơn hàng.
+          {t('common.no_data')}
         </div>
       ) : (
         <div className="space-y-2">

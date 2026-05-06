@@ -32,6 +32,7 @@ export interface InvoiceData {
   shippingFee: number;
   totalPrice: number;
   notes?: string;
+  telegramChatId?: string;
 }
 
 export const invoiceService = {

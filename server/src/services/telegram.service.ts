@@ -31,6 +31,8 @@ export async function sendTelegramMessage(
 ): Promise<boolean> {
   try {
     const token = getBotToken();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
     const res = await fetch(`${TELEGRAM_API}${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -39,7 +41,9 @@ export async function sendTelegramMessage(
         text,
         parse_mode: parseMode,
       }),
+      signal: controller.signal
     });
+    clearTimeout(timeout);
 
     const data = await res.json() as any;
     if (!data.ok) {
@@ -73,10 +77,14 @@ export async function sendTelegramDocument(
       formData.append('parse_mode', 'HTML');
     }
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000); // 20s for document
     const res = await fetch(`${TELEGRAM_API}${token}/sendDocument`, {
       method: 'POST',
       body: formData,
+      signal: controller.signal
     });
+    clearTimeout(timeout);
 
     const data = await res.json() as any;
     if (!data.ok) {
@@ -163,4 +171,149 @@ export async function notifyStaff(orderCode: string, status: string, updatedBy: 
     + `Người cập nhật: ${updatedBy}`;
 
   await sendTelegramMessage(chatId, message);
+}
+
+// ── Send Photo ─────────────────────────────────────────────
+
+/**
+ * Send a photo to Telegram. Supports base64 data URLs or external URLs.
+ */
+export async function sendTelegramPhoto(
+  chatId: string,
+  photoData: string,
+  caption?: string
+): Promise<boolean> {
+  try {
+    const token = getBotToken();
+    const formData = new FormData();
+    formData.append('chat_id', chatId);
+
+    if (photoData.startsWith('data:')) {
+      // Convert base64 data URL to Blob
+      const [meta, base64] = photoData.split(',');
+      const mime = meta.match(/data:(.*?);/)?.[1] || 'image/jpeg';
+      const binary = Buffer.from(base64, 'base64');
+      formData.append('photo', new Blob([binary], { type: mime }), 'proof.jpg');
+    } else {
+      // External URL
+      formData.append('photo', photoData);
+    }
+
+    if (caption) {
+      formData.append('caption', caption);
+      formData.append('parse_mode', 'HTML');
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    const res = await fetch(`${TELEGRAM_API}${token}/sendPhoto`, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    const data = await res.json() as any;
+    if (!data.ok) {
+      console.error('[Telegram] sendPhoto failed:', data.description);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[Telegram] sendPhoto error:', err);
+    return false;
+  }
+}
+
+// ── Send Video ─────────────────────────────────────────────
+
+export async function sendTelegramVideo(
+  chatId: string,
+  videoData: string,
+  caption?: string
+): Promise<boolean> {
+  try {
+    const token = getBotToken();
+    const formData = new FormData();
+    formData.append('chat_id', chatId);
+
+    if (videoData.startsWith('data:')) {
+      const [meta, base64] = videoData.split(',');
+      const mime = meta.match(/data:(.*?);/)?.[1] || 'video/mp4';
+      const binary = Buffer.from(base64, 'base64');
+      formData.append('video', new Blob([binary], { type: mime }), 'proof.mp4');
+    } else {
+      formData.append('video', videoData);
+    }
+
+    if (caption) {
+      formData.append('caption', caption);
+      formData.append('parse_mode', 'HTML');
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    const res = await fetch(`${TELEGRAM_API}${token}/sendVideo`, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    const data = await res.json() as any;
+    if (!data.ok) {
+      console.error('[Telegram] sendVideo failed:', data.description);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[Telegram] sendVideo error:', err);
+    return false;
+  }
+}
+
+// ── Send Delivery Proof to Customer ────────────────────────
+
+export interface DeliveryProofData {
+  fileType: string;
+  fileUrl: string;
+}
+
+/**
+ * Sends delivery proof photos/videos + thank-you message to the customer's Telegram.
+ */
+export async function sendDeliveryProofNotification(
+  chatId: string,
+  orderCode: string,
+  customerName: string,
+  proofs: DeliveryProofData[]
+): Promise<boolean> {
+  try {
+    // Send each proof file FIRST
+    for (let i = 0; i < proofs.length; i++) {
+      const proof = proofs[i];
+      const caption = `📋 Chứng từ ${i + 1}/${proofs.length} — Đơn ${orderCode}`;
+
+      if (proof.fileType === 'video') {
+        await sendTelegramVideo(chatId, proof.fileUrl, caption);
+      } else {
+        await sendTelegramPhoto(chatId, proof.fileUrl, caption);
+      }
+    }
+
+    // Then send thank-you message LAST
+    const message = `✅ <b>Giao hàng thành công!</b>\n\n`
+      + `📦 Mã đơn: <code>${orderCode}</code>\n`
+      + `👤 Khách hàng: <b>${customerName}</b>\n\n`
+      + `📸 Đã gửi ${proofs.length} ảnh/video chứng từ giao hàng.\n\n`
+      + `<i>Cảm ơn quý khách đã sử dụng dịch vụ GEP Eco-Friendly Packaging! 🌿</i>`;
+
+    await sendTelegramMessage(chatId, message);
+
+    console.log(`[Telegram] Sent ${proofs.length} delivery proofs for ${orderCode} to ${chatId}`);
+    return true;
+  } catch (err) {
+    console.error('[Telegram] sendDeliveryProofNotification error:', err);
+    return false;
+  }
 }

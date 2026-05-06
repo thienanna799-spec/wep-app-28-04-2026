@@ -11,6 +11,7 @@ import { prisma } from '../lib/prisma.js';
 import { sendSuccess, sendError } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AuthRequest } from '../middlewares/auth.middleware.js';
+import { sendDeliveryProofNotification } from '../services/telegram.service.js';
 
 /** Emit socket event to all connected clients */
 function emitSync(req: AuthRequest, event: string, payload: any) {
@@ -60,7 +61,7 @@ export const pickRollToOrder = asyncHandler(async (req: AuthRequest, res: Respon
         where: { id: order.id },
         data: {
           status: 'dang_chuan_bi' as any,
-          logs: { create: { action: 'Bắt đầu soạn hàng', createdBy: req.user!.uid } },
+          logs: { create: { action: 'Bắt đầu soạn hàng', createdBy: req.user!.name || req.user!.email } },
         },
       });
     }
@@ -74,7 +75,7 @@ export const pickRollToOrder = asyncHandler(async (req: AuthRequest, res: Respon
         where: { id: order.id },
         data: {
           status: 'cho_xuat_kho' as any,
-          logs: { create: { action: 'Soạn hàng xong — Sẵn sàng xuất kho', createdBy: req.user!.uid } },
+          logs: { create: { action: 'Soạn hàng xong — Sẵn sàng xuất kho', createdBy: req.user!.name || req.user!.email } },
         },
       });
     }
@@ -94,57 +95,81 @@ export const pickRollToOrder = asyncHandler(async (req: AuthRequest, res: Respon
 /** POST /api/orders/:id/assign-driver — Dispatch: assign driver & create shipping */
 export const assignDriverToOrder = asyncHandler(async (req: AuthRequest, res: Response) => {
   const orderId = req.params.id;
-  const { driverId, driverName, vehicle, deadline, notes } = req.body;
+  const { driverId, driverName, vehicle: vehicleInput, deadline, notes } = req.body;
+
+  // Auto-resolve vehicle plate from driver's session/profile if not manually specified
+  let vehicle = vehicleInput;
+  if (!vehicle && driverId) {
+    // Priority 1: Today's active DailyVehicleLog
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayLog = await prisma.dailyVehicleLog.findFirst({
+      where: { driverId, logDate: today, status: 'active' },
+      select: { plateNumber: true },
+    });
+    if (todayLog) {
+      vehicle = todayLog.plateNumber;
+    } else {
+      // Priority 2: Driver's currently assigned vehicle
+      const driver = await prisma.driver.findUnique({
+        where: { id: driverId },
+        include: { vehicle: { select: { plateNumber: true } } },
+      });
+      if (driver?.vehicle) vehicle = driver.vehicle.plateNumber;
+    }
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { rolls: true } });
     if (!order) throw new Error('Đơn hàng không tồn tại');
 
-    if (order.status !== 'cho_xuat_kho') {
-      throw new Error(`Đơn hàng ở trạng thái "${order.status}", cần trạng thái "cho_xuat_kho" để gán tài xế`);
+    if (!['da_duyet', 'dang_chuan_bi', 'cho_xuat_kho'].includes(order.status)) {
+      throw new Error(`Đơn hàng ở trạng thái "${order.status}", cần trạng thái "đã duyệt" trở lên để gán tài xế`);
     }
 
-    // Get exported rolls for this order
+    // Get rolls for this order (prefer exported, fall back to all assigned rolls)
     const exportedRolls = order.rolls.filter(r => r.status === 'da_xuat_kho');
-    if (exportedRolls.length === 0) {
-      throw new Error('Chưa có cuộn nào được soạn (da_xuat_kho)');
-    }
+    const shippingRolls = exportedRolls.length > 0 ? exportedRolls : order.rolls;
 
     // Create shipping order linked to this order
-    const shippingOrder = await tx.shippingOrder.create({
-      data: {
-        code: `SHIP-${Date.now().toString().slice(-6)}`,
-        orderId: order.id,
-        customerName: order.customerName,
-        customerPhone: order.customerPhone,
-        customerAddress: order.customerAddress,
-        totalRolls: order.quantity,
-        totalQuantity: exportedRolls.length,
-        status: 'dang_giao' as any,
-        assignedDriverId: driverId,
-        assignedDriverName: driverName,
-        assignedVehicle: vehicle,
-        deliveryDeadline: deadline ? new Date(deadline) : undefined,
-        notes,
-        createdBy: req.user!.uid,
-        items: {
-          create: exportedRolls.map(roll => ({
-            rollId: roll.id,
-            qrCode: roll.qrCode,
-            productName: roll.productName,
-            specification: roll.specification,
-            status: 'exported',
-          })),
-        },
-      },
-    });
+    const shippingData: any = {
+      code: `SHIP-${Date.now().toString().slice(-6)}`,
+      orderId: order.id,
+      customerName: order.customerName,
+      customerPhone: order.customerPhone,
+      customerAddress: order.customerAddress,
+      totalRolls: order.quantity,
+      totalQuantity: shippingRolls.length || order.quantity,
+      status: 'dang_giao' as any,
+      assignedDriverId: driverId,
+      assignedDriverName: driverName,
+      assignedVehicle: vehicle,
+      deliveryDeadline: deadline ? new Date(deadline) : undefined,
+      notes,
+      createdBy: req.user!.uid,
+    };
+
+    // Only create items if there are rolls
+    if (shippingRolls.length > 0) {
+      shippingData.items = {
+        create: shippingRolls.map(roll => ({
+          rollId: roll.id,
+          qrCode: roll.qrCode,
+          productName: roll.productName,
+          specification: roll.specification,
+          status: 'exported',
+        })),
+      };
+    }
+
+    const shippingOrder = await tx.shippingOrder.create({ data: shippingData });
 
     // Update order status → dang_giao
     await tx.order.update({
       where: { id: order.id },
       data: {
         status: 'dang_giao' as any,
-        logs: { create: { action: `Gán tài xế ${driverName} — Bắt đầu giao hàng`, createdBy: req.user!.uid } },
+        logs: { create: { action: `Gán tài xế ${driverName} — Bắt đầu giao hàng`, createdBy: req.user!.name || req.user!.email } },
       },
     });
 
@@ -169,6 +194,13 @@ export const assignDriverToOrder = asyncHandler(async (req: AuthRequest, res: Re
 export const completeDelivery = asyncHandler(async (req: AuthRequest, res: Response) => {
   const orderId = req.params.id;
 
+  // Check delivery proofs exist (required before completing)
+  const proofCount = await prisma.deliveryProof.count({ where: { orderId } });
+  if (proofCount === 0) {
+    sendError(res, 'Cần upload ít nhất 1 chứng từ (ảnh/video) trước khi hoàn thành đơn hàng', 400);
+    return;
+  }
+
   await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id: orderId } });
     if (!order) throw new Error('Đơn hàng không tồn tại');
@@ -179,7 +211,7 @@ export const completeDelivery = asyncHandler(async (req: AuthRequest, res: Respo
       where: { id: order.id },
       data: {
         status: 'hoan_thanh' as any,
-        logs: { create: { action: 'Giao hàng thành công', createdBy: req.user!.uid } },
+        logs: { create: { action: 'Giao hàng thành công', createdBy: req.user!.name || req.user!.email } },
       },
     });
 
@@ -200,6 +232,28 @@ export const completeDelivery = asyncHandler(async (req: AuthRequest, res: Respo
 
   emitSync(req, 'order_updated', { orderId, type: 'complete' });
   emitSync(req, 'shipping_updated', { orderId });
+
+  // Send delivery proof to customer Telegram (async, non-blocking)
+  (async () => {
+    try {
+      const order = await prisma.order.findUnique({
+        where: { id: orderId },
+        include: { customer: true },
+      });
+      const chatId = order?.customer?.telegramChatId;
+      if (chatId) {
+        const proofs = await prisma.deliveryProof.findMany({ where: { orderId } });
+        if (proofs.length > 0) {
+          await sendDeliveryProofNotification(
+            chatId,
+            order.code,
+            order.customerName,
+            proofs.map(p => ({ fileType: p.fileType, fileUrl: p.fileUrl }))
+          );
+        }
+      }
+    } catch (err) { console.error('[Telegram] Delivery proof notification failed:', err); }
+  })();
 
   sendSuccess(res, null, 200, 'Giao hàng thành công');
 });
@@ -223,7 +277,7 @@ export const failDelivery = asyncHandler(async (req: AuthRequest, res: Response)
       data: {
         status: 'huy' as any,
         note: `Giao thất bại: ${reason}`,
-        logs: { create: { action: `Giao hàng thất bại: ${reason}`, createdBy: req.user!.uid } },
+        logs: { create: { action: `Giao hàng thất bại: ${reason}`, createdBy: req.user!.name || req.user!.email } },
       },
     });
 

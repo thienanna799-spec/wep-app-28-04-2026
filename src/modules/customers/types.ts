@@ -11,6 +11,22 @@ export interface Customer {
   phone: string;
   email?: string;
   address: string;
+
+  // CRM fields
+  dateOfOrigin?: string;
+  recipientName?: string;
+  groupName?: string;
+  groupChatLink?: string;
+  operatingPlatform?: string;
+  customerCharacteristics?: string;
+  gipCode?: string;
+  product?: string;
+  operationalStatus: 'active' | 'inactive' | 'stopped';
+  boss?: string;
+  cessationDate?: string;
+  tag?: string;
+
+  // Legacy
   province?: string;
   district?: string;
   customerType: 'ca_nhan' | 'doanh_nghiep';
@@ -30,6 +46,16 @@ export interface Customer {
   updatedAt: string;
   _count?: { orders: number };
   orders?: CustomerOrder[];
+  pricingRules?: PricingRule[];
+}
+
+export interface PricingRule {
+  id: string;
+  sku: string;
+  price: number;
+  updatedBy?: string;
+  updatedByName?: string;
+  updatedAt: string;
 }
 
 export interface CustomerOrder {
@@ -181,3 +207,23 @@ export const ACTIVITY_TYPE_COLORS: Record<string, string> = {
   order_created: 'bg-purple-500',
   status_changed: 'bg-orange-500',
 };
+
+// ── CRM Constants ────────────────────────────────────────
+
+export const OPERATIONAL_STATUS_LABELS: Record<string, string> = {
+  active: 'Hoạt động',
+  inactive: 'Tạm dừng',
+  stopped: 'Đã ngừng',
+};
+
+export const OPERATIONAL_STATUS_COLORS: Record<string, string> = {
+  active: 'emerald',
+  inactive: 'amber',
+  stopped: 'red',
+};
+
+export const PLATFORM_OPTIONS = [
+  'Shopee', 'Lazada', 'Tiki', 'TikTok Shop',
+  'Facebook', 'Zalo', 'Instagram', 'Website',
+  'Offline', 'Other',
+];

@@ -44,6 +44,68 @@ export const customerService = {
     api.delete(`/customers/${customerId}/follow-ups/${followUpId}`),
 
   getActivities: (id: string) => api.get<any[]>(`/customers/${id}/activities`),
+
+  // ── Excel Import ───────────────────────────────────────
+  downloadTemplate: async () => {
+    const response = await fetch('/api/customers/import-template', {
+      headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+    });
+    if (!response.ok) throw new Error('Failed to download template');
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'customer_import_template.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  importExcel: (fileBase64: string) =>
+    api.post<{
+      summary: { totalRows: number; created: number; updated: number; failed: number };
+      errors: { row: number; message: string }[];
+    }>('/customers/import-excel', { fileBase64 }),
+
+  // ── Pricing Import ─────────────────────────────────────
+  downloadPricingTemplate: async () => {
+    const response = await fetch('/api/customers/pricing-template', {
+      headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+    });
+    if (!response.ok) throw new Error('Failed to download template');
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'pricing_import_template.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  importPricing: (fileBase64: string) =>
+    api.post<{
+      summary: { totalRows: number; success: number; failed: number; skipped: number };
+      errors: { row: number; message: string }[];
+    }>('/customers/import-pricing', { fileBase64 }),
+
+  exportPricing: async () => {
+    const response = await fetch('/api/customers/export-pricing', {
+      headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+    });
+    if (!response.ok) throw new Error('Failed to export pricing');
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `customer_pricing_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  getCustomerPricing: (id: string) =>
+    api.get<{ id: string; sku: string; price: number; updatedAt: string }[]>(`/customers/${id}/pricing`),
+
+  updatePricingRule: (pricingId: string, price: number) =>
+    api.put<any>(`/customers/pricing/${pricingId}`, { price }),
 };
 
 export const bankAccountService = {

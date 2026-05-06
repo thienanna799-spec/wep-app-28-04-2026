@@ -8,12 +8,14 @@ import Modal from '../../../components/ui/Modal';
 import Badge from '../../../components/ui/Badge';
 import { Customer, CrmProfile, FOLLOWUP_TYPE_ICONS } from '../types';
 import { customerService } from '../services/customer.service';
+import { useTranslation } from 'react-i18next';
 import { formatCurrency, formatDateTime } from '../../../utils/format';
 import { CrmOrdersTab, CrmTimelineTab } from './CrmTabs';
 
 interface Props { isOpen: boolean; onClose: () => void; customer: Customer | null; }
 
 const CustomerCrmDetail: React.FC<Props> = ({ isOpen, onClose, customer }) => {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<'overview' | 'orders' | 'timeline'>('overview');
   const [crm, setCrm] = useState<CrmProfile | null>(null);
   const [loading, setLoading] = useState(false);
@@ -54,10 +56,10 @@ const CustomerCrmDetail: React.FC<Props> = ({ isOpen, onClose, customer }) => {
   if (!customer) return null;
 
   const headerGradient = customer.customerType === 'doanh_nghiep' ? 'from-indigo-900 via-blue-900 to-slate-900' : 'from-slate-800 via-slate-900 to-slate-950';
-  const tabs = [{ key: 'overview', label: 'Tổng quan & Ghi chú' }, { key: 'orders', label: 'Lịch sử Mua hàng' }, { key: 'timeline', label: 'Timeline' }] as const;
+  const tabs = [{ key: 'overview', label: t('customers.crm_notes') }, { key: 'orders', label: t('customers.order_history') }, { key: 'timeline', label: 'Timeline' }] as const;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Hồ sơ Khách hàng (CRM)" size="xl">
+    <Modal isOpen={isOpen} onClose={onClose} title={t('customers.customer_info') + ' (CRM)'} size="xl">
       {loading ? <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-blue-500 animate-spin" /></div> : (
         <div className="space-y-0 max-h-[80vh] overflow-y-auto">
           {/* Hero Header */}

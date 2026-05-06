@@ -25,6 +25,10 @@ export interface Driver {
   joinedDate: string;
   notes?: string;
   avatar?: string;
+  idCardPhoto?: string;
+  idCardPhotoBack?: string;
+  licensePhoto?: string;
+  licensePhotoBack?: string;
   currentVehicleId?: string;
   userId?: string;
   createdAt: string;

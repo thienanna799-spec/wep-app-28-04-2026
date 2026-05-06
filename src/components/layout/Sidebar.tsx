@@ -1,9 +1,9 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { LogOut, X } from 'lucide-react';
-import { SIDEBAR_CONFIG } from '../../config/sidebar';
+import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { SIDEBAR_CONFIG, isModuleAllowed } from '../../config/sidebar';
 import { UserProfile } from '../../types/user.types';
-import { ROLE_LABELS } from '../../utils/constants';
 
 interface SidebarProps {
   profile: UserProfile;
@@ -12,6 +12,8 @@ interface SidebarProps {
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ profile, isOpen, onClose }) => {
+  const { t } = useTranslation();
+
   return (
     <>
       {/* Mobile Overlay */}
@@ -44,10 +46,7 @@ const Sidebar: React.FC<SidebarProps> = ({ profile, isOpen, onClose }) => {
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto py-6 px-3 space-y-1 custom-scrollbar">
           {SIDEBAR_CONFIG.filter(item => {
-            // @ts-ignore
-            if (!item.roles) return true;
-            // @ts-ignore
-            return item.roles.includes(profile.role);
+            return isModuleAllowed(item.id, profile.role);
           }).map((item) => (
             <NavLink
               key={item.id}
@@ -64,7 +63,7 @@ const Sidebar: React.FC<SidebarProps> = ({ profile, isOpen, onClose }) => {
               `}
             >
               <item.icon className="w-5 h-5 shrink-0" />
-              <span className="font-medium">{item.label}</span>
+              <span className="font-medium">{t(item.labelKey)}</span>
             </NavLink>
           ))}
         </nav>
@@ -81,7 +80,7 @@ const Sidebar: React.FC<SidebarProps> = ({ profile, isOpen, onClose }) => {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-bold truncate text-slate-100">{profile.name}</p>
-              <p className="text-xs text-slate-500 truncate">{ROLE_LABELS[profile.role as keyof typeof ROLE_LABELS]}</p>
+              <p className="text-xs text-slate-500 truncate">{t(`roles.${profile.role}`)}</p>
             </div>
           </div>
         </div>

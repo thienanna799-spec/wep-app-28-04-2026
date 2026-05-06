@@ -1,6 +1,7 @@
 import React from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend, LineChart, Line } from 'recharts';
 import { Package, TrendingDown, AlertTriangle } from 'lucide-react';
+import ChartZoom from '../../../components/ui/ChartZoom';
 
 const STATUS_LABELS: Record<string, string> = { dang_san_xuat: 'Đang SX', trong_kho: 'Trong kho', da_xuat_kho: 'Đã xuất', loi_hong: 'Lỗi/Hỏng', da_giu_cho_don: 'Giữ cho đơn', hoan_tra: 'Hoàn trả' };
 
@@ -40,31 +41,35 @@ const InventoryReport: React.FC<Props> = ({ data, loading }) => {
       {/* Stock by product */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5">
         <h4 className="text-sm font-bold text-slate-900 mb-4">📦 Tồn kho theo sản phẩm</h4>
-        <ResponsiveContainer width="100%" height={280}>
-          <BarChart data={stockByProduct?.slice(0, 10)}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-            <XAxis dataKey="name" tick={{ fontSize: 10 }} angle={-20} textAnchor="end" height={60} />
-            <YAxis tick={{ fontSize: 11 }} />
-            <Tooltip contentStyle={{ borderRadius: 12 }} />
-            <Bar dataKey="count" fill="#22c55e" radius={[6, 6, 0, 0]} name="Số cuộn" />
-          </BarChart>
-        </ResponsiveContainer>
+        <ChartZoom title="Tồn kho theo sản phẩm" height="280px">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={stockByProduct?.slice(0, 10)}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis dataKey="name" tick={{ fontSize: 10 }} angle={-20} textAnchor="end" height={60} />
+              <YAxis tick={{ fontSize: 11 }} />
+              <Tooltip contentStyle={{ borderRadius: 12 }} />
+              <Bar dataKey="count" fill="#22c55e" radius={[6, 6, 0, 0]} name="Số cuộn" />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartZoom>
       </div>
 
       {/* Stock movement */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5">
         <h4 className="text-sm font-bold text-slate-900 mb-4">📈 Nhập / Xuất kho theo ngày</h4>
-        <ResponsiveContainer width="100%" height={260}>
-          <LineChart data={stockMovement}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-            <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={(v: string) => v.slice(5)} />
-            <YAxis tick={{ fontSize: 11 }} />
-            <Tooltip contentStyle={{ borderRadius: 12 }} />
-            <Legend />
-            <Line type="monotone" dataKey="inCount" stroke="#22c55e" strokeWidth={2.5} dot={false} name="Nhập kho" />
-            <Line type="monotone" dataKey="outCount" stroke="#ef4444" strokeWidth={2} dot={false} name="Xuất kho" />
-          </LineChart>
-        </ResponsiveContainer>
+        <ChartZoom title="Nhập / Xuất kho theo ngày" height="260px">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={stockMovement}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={(v: string) => v.slice(5)} />
+              <YAxis tick={{ fontSize: 11 }} />
+              <Tooltip contentStyle={{ borderRadius: 12 }} />
+              <Legend />
+              <Line type="monotone" dataKey="inCount" stroke="#22c55e" strokeWidth={2.5} dot={false} name="Nhập kho" />
+              <Line type="monotone" dataKey="outCount" stroke="#ef4444" strokeWidth={2} dot={false} name="Xuất kho" />
+            </LineChart>
+          </ResponsiveContainer>
+        </ChartZoom>
       </div>
 
       {/* Slow moving items */}

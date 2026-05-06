@@ -2,6 +2,7 @@ import React from 'react';
 import { Activity, Clock, QrCode } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
+import { useTranslation } from 'react-i18next';
 import { formatDate, formatDateTime } from '../../../utils/format';
 
 interface ActivityItem {
@@ -20,15 +21,16 @@ interface ActivityFeedProps {
 }
 
 const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities, recentExports }) => {
+  const { t } = useTranslation();
   return (
     <div className="lg:col-span-4 space-y-6">
       <Card className="p-6 h-full flex flex-col">
         <div className="flex justify-between items-center mb-6">
           <h3 className="font-bold text-slate-900 flex items-center gap-2">
             <Activity className="w-5 h-5 text-blue-500" />
-            Hoạt động gần đây
+            {t('dashboard.recent_activities')}
           </h3>
-          <button className="text-[10px] font-bold text-blue-600 uppercase hover:underline">Tất cả</button>
+          <button className="text-[10px] font-bold text-blue-600 uppercase hover:underline">{t('common.all')}</button>
         </div>
         
         <div className="flex-1 space-y-6 relative before:absolute before:left-3.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-100">
@@ -53,7 +55,7 @@ const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities, recentExports }
         </div>
 
         <div className="mt-8 pt-6 border-t border-slate-50">
-          <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-4 tracking-tighter">Xuất kho gần nhất</h4>
+          <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-4 tracking-tighter">{t('dashboard.recent_exports')}</h4>
           <div className="space-y-3">
             {recentExports.map(r => (
               <div key={r.id} className="flex justify-between items-center p-2 hover:bg-slate-50 rounded-lg transition-colors">

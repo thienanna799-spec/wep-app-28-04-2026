@@ -17,6 +17,8 @@ export default defineConfig(({mode}) => {
     },
     server: {
       port: 3000,
+      host: '0.0.0.0',
+      allowedHosts: true,
       // Proxy all /api and /socket.io requests to the backend on port 5000
       proxy: {
         '/api': {
@@ -31,6 +33,11 @@ export default defineConfig(({mode}) => {
         '/uploads': {
           target: 'http://localhost:5000',
           changeOrigin: true,
+        },
+        '/__/auth': {
+          target: 'https://gen-lang-client-0267172098.firebaseapp.com',
+          changeOrigin: true,
+          secure: false,
         },
       },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

@@ -9,12 +9,22 @@ import { useAdmin } from './hooks/useAdmin';
 import { adminService } from './services/admin.service';
 import { UserProfile, Role, UserStatus } from '../../types/user.types';
 import { UserRoleBadge, UserStatusBadge } from './components/StatusBadges';
+import { useTranslation } from 'react-i18next';
 import { formatDateTime } from '../../utils/format';
 import AdminLogsTab from './components/AdminLogsTab';
 import AdminSecurityTab from './components/AdminSecurityTab';
+import { useSocket } from '../../hooks/useSocket';
+import { SIDEBAR_CONFIG, ROLE_LABELS, getVisibleModules } from '../../config/sidebar';
 
 const AdminPage: React.FC = () => {
-  const { users, loginLogs, activityLogs, loading } = useAdmin();
+  const { t } = useTranslation();
+  const { users, loginLogs, activityLogs, loading, refetch } = useAdmin();
+
+  // Real-time: auto-refresh when APK users register/login or vehicle changes
+  useSocket({
+    onUserUpdate: () => refetch(),
+    onDriverVehicleUpdate: () => refetch(),
+  });
   const [activeTab, setActiveTab] = useState<'users' | 'logs' | 'security'>('users');
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('All');
@@ -30,8 +40,23 @@ const AdminPage: React.FC = () => {
 
   const kpis = useMemo(() => ({ total: users.length, active: users.filter(u => u.status === 'active').length, pending: users.filter(u => u.role === 'pending' || u.status === 'pending').length, blocked: users.filter(u => u.status === 'blocked').length }), [users]);
 
-  const handleUpdateRole = async (role: Role) => { if (!selectedUser) return; try { await adminService.updateUserRole(selectedUser.uid, role); setIsUpdateRoleOpen(false); } catch (err: any) { alert(err.message); } };
-  const handleToggleBlock = async () => { if (!selectedUser) return; try { await adminService.updateUserStatus(selectedUser.uid, selectedUser.status === 'blocked' ? 'active' : 'blocked'); setIsConfirmBlockOpen(false); } catch (err: any) { alert(err.message); } };
+  const handleUpdateRole = async (role: Role) => {
+    if (!selectedUser) return;
+    try {
+      await adminService.updateUserRole(selectedUser.uid, role);
+      setIsUpdateRoleOpen(false);
+      refetch(); // Refresh table immediately
+    } catch (err: any) { alert(err.message); }
+  };
+
+  const handleToggleBlock = async () => {
+    if (!selectedUser) return;
+    try {
+      await adminService.updateUserStatus(selectedUser.uid, selectedUser.status === 'blocked' ? 'active' : 'blocked');
+      setIsConfirmBlockOpen(false);
+      refetch(); // Refresh table immediately
+    } catch (err: any) { alert(err.message); }
+  };
 
   if (loading) return <LoadingSpinner />;
 
@@ -39,22 +64,22 @@ const AdminPage: React.FC = () => {
     <div className="space-y-6 pb-20">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight">Quản trị Hệ thống</h2>
-          <p className="text-slate-500 text-sm font-medium">Bảo mật, phân quyền và giám sát hoạt động người dùng</p>
+          <h2 className="text-2xl font-black text-slate-900 tracking-tight">{t('admin.title')}</h2>
+          <p className="text-slate-500 text-sm font-medium">{t('admin.subtitle')}</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" className="gap-2 border-slate-200"><Database className="w-4 h-4" /><span>Sao lưu dữ liệu</span></Button>
-          <Button className="gap-2 bg-indigo-600 shadow-lg shadow-indigo-200"><UserPlus className="w-4 h-4" /><span>Mời người dùng</span></Button>
+          <Button variant="secondary" className="gap-2 border-slate-200"><Database className="w-4 h-4" /><span>{t('admin.backup')}</span></Button>
+          <Button className="gap-2 bg-indigo-600 shadow-lg shadow-indigo-200"><UserPlus className="w-4 h-4" /><span>{t('admin.invite_user')}</span></Button>
         </div>
       </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'Tổng nhân sự', value: kpis.total, icon: Users, color: 'indigo' },
-          { label: 'Đang hoạt động', value: kpis.active, icon: UserCheck, color: 'emerald' },
-          { label: 'Chờ phê duyệt', value: kpis.pending, icon: History, color: 'amber' },
-          { label: 'Bị khóa', value: kpis.blocked, icon: UserX, color: 'rose' },
+          { label: t('admin.total_users'), value: kpis.total, icon: Users, color: 'indigo' },
+          { label: t('admin.active_users'), value: kpis.active, icon: UserCheck, color: 'emerald' },
+          { label: t('admin.pending_users'), value: kpis.pending, icon: History, color: 'amber' },
+          { label: t('admin.blocked_users'), value: kpis.blocked, icon: UserX, color: 'rose' },
         ].map((k, i) => (
           <Card key={i} className={`p-4 bg-white border-l-4 border-${k.color}-500`}>
             <div className="flex justify-between items-start">
@@ -67,7 +92,7 @@ const AdminPage: React.FC = () => {
 
       {/* Tabs */}
       <div className="flex border-b border-slate-200 gap-8 overflow-x-auto custom-scrollbar">
-        {[{ id: 'users' as const, label: 'Người dùng', icon: Users }, { id: 'logs' as const, label: 'Nhật ký hệ thống', icon: Activity }, { id: 'security' as const, label: 'Bảo mật & Cấu hình', icon: Shield }].map(tab => (
+        {[{ id: 'users' as const, label: t('admin.user_management'), icon: Users }, { id: 'logs' as const, label: t('admin.activity_logs'), icon: Activity }, { id: 'security' as const, label: t('admin.system_config'), icon: Shield }].map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`pb-4 text-sm font-bold flex items-center gap-2 transition-all relative ${activeTab === tab.id ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-600'}`}>
             <tab.icon className="w-4 h-4" />{tab.label}
             {activeTab === tab.id && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-full" />}
@@ -79,18 +104,18 @@ const AdminPage: React.FC = () => {
         <div className="space-y-4">
           <Card className="p-4 bg-slate-50/50 flex flex-wrap gap-4 items-end">
             <div className="flex-1 min-w-[200px]">
-              <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><Input placeholder="Tìm theo tên, email..." className="pl-10 h-10 border-slate-200" value={searchTerm} onChange={(e: any) => setSearchTerm(e.target.value)} /></div>
+              <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><Input placeholder={t('common.search')} className="pl-10 h-10 border-slate-200" value={searchTerm} onChange={(e: any) => setSearchTerm(e.target.value)} /></div>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Vai trò</label>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">{t('admin.role')}</label>
               <select className="h-10 px-3 bg-white border border-slate-200 rounded-lg text-sm font-medium outline-none" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
-                <option value="All">Tất cả role</option><option value="super_admin">Super Admin</option><option value="admin">Admin</option><option value="staff">Nhân viên</option><option value="pending">Chờ duyệt</option>
+                <option value="All">{t('common.all')}</option><option value="super_admin">{t('roles.super_admin')}</option><option value="admin">{t('roles.admin')}</option><option value="staff">{t('roles.staff')}</option><option value="pending">{t('roles.pending')}</option>
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Trạng thái</label>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">{t('common.status')}</label>
               <select className="h-10 px-3 bg-white border border-slate-200 rounded-lg text-sm font-medium outline-none" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="All">Tất cả trạng thái</option><option value="active">Đang hoạt động</option><option value="blocked">Đã bị khóa</option><option value="pending">Đang chờ</option>
+                <option value="All">{t('common.all_statuses')}</option><option value="active">{t('status.active')}</option><option value="blocked">{t('status.blocked')}</option><option value="pending">{t('roles.pending')}</option>
               </select>
             </div>
           </Card>
@@ -100,11 +125,11 @@ const AdminPage: React.FC = () => {
               <table className="w-full text-left border-collapse">
                 <thead className="bg-slate-50 border-b border-slate-100">
                   <tr className="text-slate-500 text-[11px] uppercase tracking-wider font-bold">
-                    <th className="px-6 py-4">Thành viên</th><th className="px-6 py-4">Phòng ban / Chức vụ</th><th className="px-6 py-4">Vai trò</th><th className="px-6 py-4">Trạng thái</th><th className="px-6 py-4">Đăng nhập cuối</th><th className="px-6 py-4"></th>
+                    <th className="px-6 py-4">{t('admin.member')}</th><th className="px-6 py-4">{t('admin.department')}</th><th className="px-6 py-4">{t('admin.role')}</th><th className="px-6 py-4">{t('common.status')}</th><th className="px-6 py-4">{t('admin.last_login')}</th><th className="px-6 py-4"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {filteredUsers.length === 0 ? <tr><td colSpan={6} className="px-6 py-12 text-center text-slate-400 italic">Không tìm thấy người dùng phù hợp</td></tr> : filteredUsers.map(u => (
+                  {filteredUsers.length === 0 ? <tr><td colSpan={6} className="px-6 py-12 text-center text-slate-400 italic">{t('common.no_data')}</td></tr> : filteredUsers.map(u => (
                     <tr key={u.uid} className="hover:bg-slate-50/50 transition-colors group">
                       <td className="px-6 py-4"><div className="flex items-center gap-3"><img src={u.avatar} alt={u.name} referrerPolicy="no-referrer" className="w-10 h-10 rounded-full border border-slate-100 object-cover" /><div><p className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">{u.name}</p><p className="text-xs text-slate-400">{u.email}</p></div></div></td>
                       <td className="px-6 py-4">{u.department ? <div><p className="text-xs font-bold text-slate-700">{u.department}</p><p className="text-[10px] text-slate-400 uppercase tracking-tighter">{u.position}</p></div> : <span className="text-[10px] text-slate-300 italic">Chưa cập nhật</span>}</td>
@@ -133,14 +158,30 @@ const AdminPage: React.FC = () => {
       {/* Role Update Modal */}
       <Modal isOpen={isUpdateRoleOpen} onClose={() => setIsUpdateRoleOpen(false)} title={`Phân quyền cho: ${selectedUser?.name}`} size="sm">
         <div className="space-y-4">
-          <p className="text-xs text-slate-500">Chọn vai trò mới cho người dùng này. Quyền hạn sẽ có hiệu lực ngay lập tức sau khi cập nhật.</p>
+          <p className="text-xs text-slate-500">Chọn vai trò mới. Quyền truy cập module sẽ thay đổi ngay lập tức theo ma trận phân quyền.</p>
           <div className="grid grid-cols-1 gap-2">
-            {[{ role: 'super_admin', label: 'Super Admin', desc: 'Toàn quyền điều hành hệ thống' }, { role: 'admin', label: 'Admin', desc: 'Quản lý nghiệp vụ' }, { role: 'staff', label: 'Nhân viên', desc: 'Module nghiệp vụ cơ bản' }, { role: 'driver', label: 'Tài xế', desc: 'Module Driver' }, { role: 'pending', label: 'Chờ duyệt', desc: 'Thu hồi quyền' }].map(r => (
-              <button key={r.role} onClick={() => handleUpdateRole(r.role as Role)} className={`p-4 text-left rounded-xl border transition-all ${selectedUser?.role === r.role ? 'bg-indigo-50 border-indigo-500' : 'bg-white border-slate-100 hover:border-indigo-200'}`}>
-                <div className="flex justify-between items-center mb-1"><span className="font-bold text-slate-900">{r.label}</span>{selectedUser?.role === r.role && <div className="w-2 h-2 rounded-full bg-indigo-500" />}</div>
-                <p className="text-[10px] text-slate-400">{r.desc}</p>
-              </button>
-            ))}
+            {([
+              { role: 'super_admin' as Role, desc: 'Toàn quyền điều hành hệ thống' },
+              { role: 'admin' as Role, desc: 'Quản lý nghiệp vụ kinh doanh' },
+              { role: 'staff' as Role, desc: 'Nhân viên vận hành sản xuất & kho' },
+              { role: 'driver' as Role, desc: 'Tài xế — chỉ dùng app DriverGo' },
+              { role: 'pending' as Role, desc: 'Thu hồi quyền — không truy cập được' },
+            ]).map(r => {
+              const modules = getVisibleModules(r.role);
+              const isCurrent = selectedUser?.role === r.role;
+              return (
+                <button key={r.role} onClick={() => handleUpdateRole(r.role)} className={`p-4 text-left rounded-xl border transition-all ${isCurrent ? 'bg-indigo-50 border-indigo-500 ring-2 ring-indigo-200' : 'bg-white border-slate-100 hover:border-indigo-200 hover:bg-indigo-50/30'}`}>
+                  <div className="flex justify-between items-center mb-1">
+                    <span className="font-bold text-slate-900">{ROLE_LABELS[r.role]}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-slate-400 font-medium">{modules.length}/{SIDEBAR_CONFIG.length} module</span>
+                      {isCurrent && <div className="w-2 h-2 rounded-full bg-indigo-500" />}
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-400">{r.desc}</p>
+                </button>
+              );
+            })}
           </div>
         </div>
       </Modal>

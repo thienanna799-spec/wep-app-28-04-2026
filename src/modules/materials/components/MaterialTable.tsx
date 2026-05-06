@@ -2,6 +2,7 @@ import React from 'react';
 import { Edit2, Trash2, MoreVertical, ImageIcon } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
+import { useTranslation } from 'react-i18next';
 import { Material, MaterialStatus } from '../types';
 
 interface MaterialTableProps {
@@ -10,29 +11,30 @@ interface MaterialTableProps {
   onImageClick: (material: Material) => void;
 }
 
-const statusBadge = (status: MaterialStatus) => {
-  switch (status) {
-    case 'còn hàng': return <Badge variant="green">Còn hàng</Badge>;
-    case 'sắp hết': return <Badge variant="yellow">Sắp hết</Badge>;
-    case 'hết hàng': return <Badge variant="red">Hết hàng</Badge>;
-    case 'ngừng sử dụng': return <Badge variant="gray">Ngừng dùng</Badge>;
-    default: return <Badge variant="gray">{status}</Badge>;
-  }
-};
-
 const MaterialTable: React.FC<MaterialTableProps> = ({ materials, onEdit, onImageClick }) => {
+  const { t } = useTranslation();
+
+  const statusBadge = (status: MaterialStatus) => {
+    switch (status) {
+      case 'còn hàng': return <Badge variant="green">{t('materials.in_stock')}</Badge>;
+      case 'sắp hết': return <Badge variant="yellow">{t('materials.low_stock')}</Badge>;
+      case 'hết hàng': return <Badge variant="red">{t('materials.out_of_stock')}</Badge>;
+      case 'ngừng sử dụng': return <Badge variant="gray">{t('materials.discontinued')}</Badge>;
+      default: return <Badge variant="gray">{status}</Badge>;
+    }
+  };
   return (
     <Card className="overflow-hidden border-none shadow-md">
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead>
             <tr className="bg-gray-100/50 text-gray-500 text-xs uppercase tracking-wider font-bold">
-              <th className="px-6 py-4">Nguyên liệu</th>
-              <th className="px-6 py-4">Nhóm</th>
-              <th className="px-6 py-4 text-center">Tồn thực tế</th>
-              <th className="px-6 py-4 text-center">Tồn tối thiểu</th>
-              <th className="px-6 py-4">Nhà cung cấp</th>
-              <th className="px-6 py-4">Trạng thái</th>
+              <th className="px-6 py-4">{t('materials.material_name')}</th>
+              <th className="px-6 py-4">{t('materials.group')}</th>
+              <th className="px-6 py-4 text-center">{t('materials.current_stock')}</th>
+              <th className="px-6 py-4 text-center">{t('materials.min_stock')}</th>
+              <th className="px-6 py-4">{t('common.supplier')}</th>
+              <th className="px-6 py-4">{t('common.status')}</th>
               <th className="px-6 py-4"></th>
             </tr>
           </thead>
@@ -40,7 +42,7 @@ const MaterialTable: React.FC<MaterialTableProps> = ({ materials, onEdit, onImag
             {materials.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-6 py-12 text-center text-gray-400 italic">
-                  Không tìm thấy nguyên liệu phù hợp
+                  {t('common.no_data')}
                 </td>
               </tr>
             ) : (

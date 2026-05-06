@@ -7,13 +7,14 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   Truck, Search, Package, CheckCircle2, XCircle, Loader2,
-  MapPin, Clock, PackageCheck, ClipboardList, FileText, X, Eye
+  MapPin, Clock, PackageCheck, ClipboardList, FileText, X, Eye, PackageSearch, ArrowRight, Download
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
+import { useTranslation } from 'react-i18next';
 import { UserProfile } from '../../types/user.types';
 import api from '../../services/api';
 import { useSocket } from '../../hooks/useSocket';
@@ -25,6 +26,8 @@ import DeliveryTimeline from './components/DeliveryTimeline';
 import DriverInfoCard from './components/DriverInfoCard';
 import ProofOfDelivery from './components/ProofOfDelivery';
 import ShippingInvoice from './components/ShippingInvoice';
+import PickingSlipPreview from './components/PickingSlipPreview';
+import DeliveryProofUpload from './components/DeliveryProofUpload';
 import { DetailItems, DriverAssignForm } from './components/DispatchDetailPanels';
 
 interface DispatchPageProps { profile: UserProfile; }
@@ -34,6 +37,7 @@ const PIPELINE_STATUSES = ['da_duyet', 'dang_chuan_bi', 'cho_xuat_kho', 'dang_gi
 type ViewFilter = 'all' | 'preparing' | 'ready' | 'delivering' | 'completed';
 
 export default function DispatchPage({ profile }: DispatchPageProps) {
+  const { t } = useTranslation();
   const [orders, setOrders] = useState<any[]>([]);
   const [shippingOrders, setShippingOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +50,7 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
   const [drivers, setDrivers] = useState<any[]>([]);
 
   // Assign driver form
+  const [driverId, setDriverId] = useState<string | null>(null);
   const [driverName, setDriverName] = useState('');
   const [vehicle, setVehicle] = useState('');
   const [deadline, setDeadline] = useState('');
@@ -55,6 +60,15 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [invoiceOrderId, setInvoiceOrderId] = useState('');
   const [invoiceOrderCode, setInvoiceOrderCode] = useState('');
+
+  // Picking Slip
+  const [pickingSlipOpen, setPickingSlipOpen] = useState(false);
+  const [pickingSlipShippingId, setPickingSlipShippingId] = useState('');
+  const [pickingSlipShippingCode, setPickingSlipShippingCode] = useState('');
+
+  // Delivery proof
+  const [hasProofs, setHasProofs] = useState(false);
+  const [downloadingProofs, setDownloadingProofs] = useState(false);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -72,10 +86,18 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
+  // Debounced refresh to prevent rapid-fire re-fetching from socket events
+  const refreshTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debouncedRefresh = useCallback(() => {
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    refreshTimerRef.current = setTimeout(() => fetchAll(), 500);
+  }, [fetchAll]);
+
   useSocket({
-    onOrderUpdate: () => fetchAll(),
-    onShippingUpdate: () => { fetchAll(); if (selectedOrderId) fetchDetail(selectedOrderId); },
-    onInventoryUpdate: () => fetchAll(),
+    onOrderUpdate: () => debouncedRefresh(),
+    onShippingUpdate: () => { debouncedRefresh(); if (selectedOrderId) fetchDetail(selectedOrderId); },
+    onInventoryUpdate: () => debouncedRefresh(),
+    onDriverVehicleUpdate: () => debouncedRefresh(),
   });
 
   const kpis = useMemo(() => ({
@@ -123,28 +145,69 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
   }, [selectedOrderId, shippingOrders]);
 
   const handleAssignDriver = async () => {
-    if (!selectedOrderId || !driverName || !vehicle || !deadline) { alert('Vui lòng điền đủ thông tin'); return; }
+    if (!selectedOrderId || !driverName || !deadline) { alert(t('shipping.fill_all_info')); return; }
     setAssignLoading(true);
     try {
-      await api.post(`/orders/${selectedOrderId}/assign-driver`, { driverName, vehicle, deadline });
-      setDriverName(''); setVehicle(''); setDeadline('');
+      await api.post(`/orders/${selectedOrderId}/assign-driver`, {
+        driverId: driverId || undefined,
+        driverName,
+        vehicle: vehicle || undefined,
+        deadline,
+      });
+      setDriverId(null); setDriverName(''); setVehicle(''); setDeadline('');
       await fetchAll();
     } catch (err: any) { alert(err.message); }
     finally { setAssignLoading(false); }
   };
 
   const handleCompleteDelivery = async () => {
-    if (!selectedOrderId || !confirm('Xác nhận giao hàng thành công?')) return;
+    if (!selectedOrderId || !confirm(t('shipping.confirm_delivery'))) return;
     try { await api.post(`/orders/${selectedOrderId}/complete-delivery`, {}); await fetchAll(); }
     catch (err: any) { alert(err.message); }
   };
 
   const handleFailDelivery = async () => {
     if (!selectedOrderId) return;
-    const reason = prompt('Lý do giao thất bại:');
+    const reason = prompt(t('shipping.fail_reason'));
     if (!reason) return;
     try { await api.post(`/orders/${selectedOrderId}/fail-delivery`, { reason }); await fetchAll(); setSelectedOrderId(null); }
     catch (err: any) { alert(err.message); }
+  };
+
+  const handleUpdateStatus = async (newStatus: string, confirmMsg: string) => {
+    if (!selectedOrderId || !confirm(confirmMsg)) return;
+    try {
+      await api.put(`/orders/${selectedOrderId}/status`, { status: newStatus });
+      await fetchAll();
+    } catch (err: any) { alert(err.message); }
+  };
+
+  const handleDownloadProofs = async () => {
+    if (!selectedOrderId || !selectedOrder) return;
+    setDownloadingProofs(true);
+    try {
+      const proofs = await api.get<any[]>(`/orders/${selectedOrderId}/delivery-proofs`);
+      if (!proofs || proofs.length === 0) {
+        alert('Chưa có chứng từ để tải');
+        return;
+      }
+      for (const proof of proofs) {
+        const link = document.createElement('a');
+        link.href = proof.fileUrl;
+        // Extract extension from fileName or default
+        const fileName = proof.fileName || `chungtu_${proof.id}`;
+        link.download = `${selectedOrder.code}_${fileName}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        // Small delay between downloads to avoid browser blocking
+        if (proofs.length > 1) await new Promise(r => setTimeout(r, 300));
+      }
+    } catch (err: any) {
+      alert(err.message || 'Lỗi tải chứng từ');
+    } finally {
+      setDownloadingProofs(false);
+    }
   };
 
   const getStatusBadge = (status: string) => (
@@ -172,18 +235,18 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
       {/* ─── LEFT PANEL: ORDER LIST ─── */}
       <div className={`flex flex-col gap-4 transition-all duration-500 ${selectedOrderId ? 'w-[30%]' : 'w-full'}`}>
         <div className="px-2">
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight">Xuất kho & Giao hàng</h2>
-          <p className="text-sm font-medium text-slate-500">Dispatch Center — Realtime</p>
+          <h2 className="text-2xl font-black text-slate-900 tracking-tight">{t('shipping.title')}</h2>
+          <p className="text-sm font-medium text-slate-500">{t('shipping.subtitle')}</p>
         </div>
 
         {/* KPI cards */}
         {!selectedOrderId && (
           <div className="grid grid-cols-4 gap-3 px-2">
             {([
-              { label: 'Đang soạn', val: kpis.preparing, borderColor: 'border-blue-400', filter: 'preparing' as ViewFilter, icon: Clock },
-              { label: 'Sẵn sàng xuất', val: kpis.ready, borderColor: 'border-purple-400', filter: 'ready' as ViewFilter, icon: PackageCheck },
-              { label: 'Đang giao', val: kpis.delivering, borderColor: 'border-orange-400', filter: 'delivering' as ViewFilter, icon: Truck },
-              { label: 'Hoàn thành', val: kpis.completed, borderColor: 'border-green-400', filter: 'completed' as ViewFilter, icon: CheckCircle2 },
+              { label: t('shipping.preparing'), val: kpis.preparing, borderColor: 'border-blue-400', filter: 'preparing' as ViewFilter, icon: Clock },
+              { label: t('shipping.ready_to_ship'), val: kpis.ready, borderColor: 'border-purple-400', filter: 'ready' as ViewFilter, icon: PackageCheck },
+              { label: t('shipping.in_delivery'), val: kpis.delivering, borderColor: 'border-orange-400', filter: 'delivering' as ViewFilter, icon: Truck },
+              { label: t('shipping.completed'), val: kpis.completed, borderColor: 'border-green-400', filter: 'completed' as ViewFilter, icon: CheckCircle2 },
             ]).map((k, i) => (
               <Card key={i}
                 className={`p-3 border-l-4 ${k.borderColor} shadow-sm cursor-pointer hover:shadow-md transition-all ${viewFilter === k.filter ? 'ring-2 ring-blue-500 shadow-md scale-[1.02]' : ''}`}
@@ -201,12 +264,12 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
         {/* Search + List */}
         <Card className="flex-1 flex flex-col overflow-hidden mx-2 shadow-md border border-slate-200">
           <div className="p-4 border-b border-slate-100 bg-slate-50">
-            <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><Input placeholder="Tìm mã đơn, khách hàng..." className="pl-9 h-10 w-full" value={searchTerm} onChange={(e: any) => setSearchTerm(e.target.value)} /></div>
+            <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><Input placeholder={t('shipping.search_placeholder')} className="pl-9 h-10 w-full" value={searchTerm} onChange={(e: any) => setSearchTerm(e.target.value)} /></div>
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-2 bg-slate-50/50">
             {filteredOrders.length === 0 ? (
               <div className="text-center p-8 text-slate-400 italic text-sm">
-                {orders.length === 0 ? 'Chưa có đơn hàng nào được duyệt' : 'Không tìm thấy đơn phù hợp'}
+                {orders.length === 0 ? t('shipping.no_approved_orders') : t('shipping.no_matching_orders')}
               </div>
             ) : filteredOrders.map(order => (
               <div key={order.id} onClick={() => setSelectedOrderId(order.id === selectedOrderId ? null : order.id)}
@@ -219,7 +282,7 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
                   {getStatusBadge(order.status)}
                 </div>
                 <div className="flex items-center gap-4 text-[11px] font-medium text-slate-500 bg-slate-50/50 p-2 rounded-lg">
-                  <div className="flex items-center gap-1.5"><Package className="w-3.5 h-3.5" />{order.quantity} cuộn</div>
+                  <div className="flex items-center gap-1.5"><Package className="w-3.5 h-3.5" />{order.quantity} {t('common.rolls')}</div>
                   {order.customerAddress && <div className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5" /><span className="truncate max-w-[120px]">{order.customerAddress?.substring(0, 30)}</span></div>}
                 </div>
               </div>
@@ -239,7 +302,7 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
               <div className="px-6 py-4 border-b border-slate-100 bg-white flex justify-between items-start shrink-0">
                 <div>
                   <div className="flex items-center gap-3 mb-1">
-                    <h3 className="text-xl font-black text-slate-900">Đơn #{selectedOrder.code}</h3>
+                    <h3 className="text-xl font-black text-slate-900">{t('shipping.order_prefix')} #{selectedOrder.code}</h3>
                     {getStatusBadge(selectedOrder.status)}
                   </div>
                   <div className="flex items-center gap-4 text-sm text-slate-500">
@@ -256,8 +319,35 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
                     setInvoiceOrderCode(selectedOrder.code);
                     setInvoiceOpen(true);
                   }}>
-                    <FileText className="w-3.5 h-3.5" />Phiếu giao
+                    <FileText className="w-3.5 h-3.5" />{t('shipping.delivery_slip')}
                   </Button>
+                  <Button size="sm" variant="secondary" className="gap-1.5 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50" onClick={() => {
+                    // Find the shipping order matching this order
+                    const ship = shippingOrders.find(s => s.orderId === selectedOrder.id);
+                    if (ship) {
+                      setPickingSlipShippingId(ship.id);
+                      setPickingSlipShippingCode(ship.code);
+                    } else {
+                      // Fallback: use orderId for direct lookup
+                      setPickingSlipShippingId(selectedOrder.id);
+                      setPickingSlipShippingCode(selectedOrder.code);
+                    }
+                    setPickingSlipOpen(true);
+                  }}>
+                    <PackageSearch className="w-3.5 h-3.5" />Phiếu lấy hàng
+                  </Button>
+                  {selectedOrder.status === 'hoan_thanh' && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="gap-1.5 text-xs text-amber-700 border-amber-200 hover:bg-amber-50"
+                      onClick={handleDownloadProofs}
+                      disabled={downloadingProofs}
+                    >
+                      {downloadingProofs ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                      Tải chứng từ
+                    </Button>
+                  )}
                   <button onClick={() => setSelectedOrderId(null)} className="p-1.5 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
                 </div>
               </div>
@@ -267,6 +357,13 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
                 {/* Products */}
                 <DetailItems items={selectedOrder.items} />
 
+                {/* Delivery Proof Upload — visible for all statuses */}
+                <DeliveryProofUpload
+                  orderId={selectedOrder.id}
+                  orderStatus={selectedOrder.status}
+                  onProofsChange={setHasProofs}
+                />
+
                 {/* ── TRACKING VIEW (when shipping exists) ── */}
                 {trackingData && ['da_ban_giao_tai_xe', 'dang_giao', 'giao_thanh_cong', 'giao_that_bai'].includes(trackingData.status) && (
                   <>
@@ -275,7 +372,7 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
                       <div className="xl:col-span-3 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm" style={{ minHeight: 350 }}>
                         <div className="p-3 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
                           <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                            <MapPin className="w-4 h-4 text-emerald-500" /> Bản đồ giao hàng
+                            <MapPin className="w-4 h-4 text-emerald-500" /> {t('shipping.delivery_map')}
                           </h4>
                           <span className="flex h-2.5 w-2.5 relative">
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -300,13 +397,16 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
                         {/* Delivery actions */}
                         {selectedOrder.status === 'dang_giao' && (
                           <div className="flex gap-2">
-                            <Button onClick={handleCompleteDelivery} className="flex-1 bg-green-600 hover:bg-green-700 gap-1.5 text-sm">
-                              <CheckCircle2 className="w-4 h-4" />Giao thành công
+                            <Button onClick={handleCompleteDelivery} disabled={!hasProofs} className={`flex-1 gap-1.5 text-sm ${hasProofs ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-300 cursor-not-allowed'}`}>
+                              <CheckCircle2 className="w-4 h-4" />{t('shipping.delivery_success')}
                             </Button>
                             <Button onClick={handleFailDelivery} variant="secondary" className="flex-1 bg-red-50 text-red-600 border-red-200 hover:bg-red-100 gap-1.5 text-sm">
-                              <XCircle className="w-4 h-4" />Thất bại
+                              <XCircle className="w-4 h-4" />{t('shipping.delivery_failed')}
                             </Button>
                           </div>
+                        )}
+                        {selectedOrder.status === 'dang_giao' && !hasProofs && (
+                          <p className="text-[10px] text-amber-600 font-medium text-center mt-1">⚠ Upload chứng từ bên dưới trước khi hoàn thành</p>
                         )}
                       </div>
                     </div>
@@ -324,40 +424,104 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
                       />
                     </div>
 
-                    {/* Proof of delivery */}
-                    <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                      <ProofOfDelivery
-                        deliveryLogs={trackingData.deliveryLogs || []}
-                        deliveredAt={trackingData.deliveredAt}
-                      />
-                    </div>
+                    {/* Proof of delivery upload */}
+                    <DeliveryProofUpload
+                      orderId={selectedOrder.id}
+                      orderStatus={selectedOrder.status}
+                      onProofsChange={setHasProofs}
+                    />
                   </>
                 )}
 
-                {/* ── ASSIGN DRIVER (when cho_xuat_kho) ── */}
+                {/* ── CHỜ XUẤT KHO: 2 options ── */}
                 {selectedOrder.status === 'cho_xuat_kho' && (
-                  <DriverAssignForm
-                    drivers={drivers}
-                    driverName={driverName} vehicle={vehicle} deadline={deadline}
-                    setDriverName={setDriverName} setVehicle={setVehicle} setDeadline={setDeadline}
-                    onAssign={handleAssignDriver} loading={assignLoading}
-                  />
+                  <div className="space-y-4">
+                    {/* Option 1: Tự xử lý trên máy tính */}
+                    <div className="bg-green-50 border border-green-200 rounded-xl p-5 space-y-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-lg bg-green-600 text-white flex items-center justify-center text-xs font-black">1</div>
+                        <h4 className="text-sm font-bold text-green-800">Tự xác nhận giao hàng (trên máy tính)</h4>
+                      </div>
+                      <p className="text-xs text-green-700 pl-9">
+                        Upload ảnh/video chứng từ ở phần bên trên, sau đó nhấn nút bên dưới để hoàn thành đơn hàng.
+                      </p>
+                      <div className="pl-9">
+                        <Button
+                          onClick={() => handleUpdateStatus('hoan_thanh', 'Xác nhận đã giao hàng thành công? (Đảm bảo đã upload chứng từ)')}
+                          disabled={!hasProofs}
+                          className={`gap-1.5 text-sm w-full ${hasProofs ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-300 cursor-not-allowed'}`}
+                        >
+                          <CheckCircle2 className="w-4 h-4" /> Xác nhận giao hàng thành công
+                        </Button>
+                        {!hasProofs && (
+                          <p className="text-[10px] text-amber-600 font-medium text-center mt-1.5">⚠ Cần upload ít nhất 1 ảnh chứng từ trước khi xác nhận</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Divider */}
+                    <div className="flex items-center gap-3">
+                      <div className="flex-1 h-px bg-slate-200"></div>
+                      <span className="text-xs font-bold text-slate-400 uppercase">Hoặc</span>
+                      <div className="flex-1 h-px bg-slate-200"></div>
+                    </div>
+
+                    {/* Option 2: Gán tài xế */}
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 space-y-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-black">2</div>
+                        <h4 className="text-sm font-bold text-blue-800">Gán tài xế giao hàng (qua App)</h4>
+                      </div>
+                      <p className="text-xs text-blue-700 pl-9">
+                        Tài xế sẽ nhận đơn trên app APK, tự upload ảnh chứng từ và xác nhận giao hàng.
+                      </p>
+                      <div className="pl-9">
+                        <DriverAssignForm
+                          drivers={drivers}
+                          driverName={driverName} vehicle={vehicle} deadline={deadline}
+                          setDriverName={setDriverName} setVehicle={setVehicle} setDeadline={setDeadline}
+                          onAssign={handleAssignDriver} loading={assignLoading}
+                          onDriverSelect={(id: string | null) => setDriverId(id)}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 )}
 
-                {/* ── WAITING STATUS ── */}
+                {/* ── WAITING STATUS with transition buttons ── */}
                 {['da_duyet', 'dang_chuan_bi'].includes(selectedOrder.status) && (
-                  <div className="bg-blue-50 border border-blue-200 rounded-xl p-5">
-                    <div className="flex items-center gap-2 mb-2">
+                  <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 space-y-4">
+                    <div className="flex items-center gap-2 mb-1">
                       <Clock className="w-5 h-5 text-blue-600" />
                       <h4 className="text-sm font-bold text-blue-800">
-                        {selectedOrder.status === 'da_duyet' ? 'Đơn đã duyệt — Chờ soạn hàng' : 'Đang soạn hàng (Picking)'}
+                        {selectedOrder.status === 'da_duyet' ? t('shipping.order_approved_waiting') : t('shipping.picking_in_progress')}
                       </h4>
                     </div>
                     <p className="text-xs text-blue-700">
                       {selectedOrder.status === 'da_duyet'
-                        ? 'Đơn hàng đã được duyệt. Nhân viên kho đang chuẩn bị soạn hàng bên tab "Chuẩn bị xuất".'
-                        : 'Nhân viên đang quét QR để soạn cuộn hàng cho đơn này. Khi soạn xong, trạng thái sẽ chuyển sang "Sẵn sàng xuất".'}
+                        ? t('shipping.approved_desc')
+                        : t('shipping.picking_desc')}
                     </p>
+
+                    {/* Status transition buttons */}
+                    <div className="flex flex-wrap gap-2 pt-2 border-t border-blue-200">
+                      {selectedOrder.status === 'da_duyet' && (
+                        <Button
+                          onClick={() => handleUpdateStatus('dang_chuan_bi', 'Bắt đầu soạn hàng cho đơn này?')}
+                          className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-sm"
+                        >
+                          <PackageSearch className="w-4 h-4" /> Bắt đầu soạn hàng <ArrowRight className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
+                      {selectedOrder.status === 'dang_chuan_bi' && (
+                        <Button
+                          onClick={() => handleUpdateStatus('cho_xuat_kho', 'Xác nhận đã soạn hàng xong?')}
+                          className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-sm"
+                        >
+                          <PackageCheck className="w-4 h-4" /> Soạn hàng xong <ArrowRight className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -366,7 +530,7 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
                   <>
                     <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center">
                       <CheckCircle2 className="w-10 h-10 text-green-500 mx-auto mb-2" />
-                      <p className="font-bold text-green-800">Đơn hàng đã giao thành công!</p>
+                      <p className="font-bold text-green-800">{t('shipping.order_completed')}</p>
                     </div>
                     {trackingData && (
                       <>
@@ -378,9 +542,10 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
                             deliveredAt={trackingData.deliveredAt}
                           />
                         </div>
-                        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                          <ProofOfDelivery deliveryLogs={trackingData.deliveryLogs || []} deliveredAt={trackingData.deliveredAt} />
-                        </div>
+                        <DeliveryProofUpload
+                          orderId={selectedOrder.id}
+                          orderStatus={selectedOrder.status}
+                        />
                       </>
                     )}
                   </>
@@ -393,6 +558,9 @@ export default function DispatchPage({ profile }: DispatchPageProps) {
 
       {/* Invoice Modal */}
       <ShippingInvoice isOpen={invoiceOpen} onClose={() => setInvoiceOpen(false)} orderId={invoiceOrderId} orderCode={invoiceOrderCode} />
+
+      {/* Picking Slip Modal */}
+      <PickingSlipPreview isOpen={pickingSlipOpen} onClose={() => setPickingSlipOpen(false)} shippingId={pickingSlipShippingId} shippingCode={pickingSlipShippingCode} />
     </div>
   );
 }

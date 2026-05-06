@@ -12,18 +12,19 @@ import {
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard },
-  { id: 'materials', label: 'Nguyên liệu', icon: Package },
-  { id: 'production_orders', label: 'Lệnh sản xuất', icon: ClipboardList },
-  { id: 'production', label: 'Sản xuất', icon: QrCode },
-  { id: 'inventory', label: 'Tồn kho', icon: Search },
-  { id: 'shipping', label: 'Xuất kho', icon: Truck },
-  { id: 'orders', label: 'Đơn hàng', icon: ShoppingCart },
-  { id: 'reports', label: 'Báo cáo', icon: FileText },
-  { id: 'drivers', label: 'Tài xế', icon: Truck },
-  { id: 'finance', label: 'Tài chính', icon: AlertCircle },
+  { id: 'dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
+  { id: 'materials', labelKey: 'nav.materials', icon: Package },
+  { id: 'production_orders', labelKey: 'nav.production_orders', icon: ClipboardList },
+  { id: 'production', labelKey: 'nav.production', icon: QrCode },
+  { id: 'inventory', labelKey: 'nav.inventory', icon: Search },
+  { id: 'shipping', labelKey: 'nav.shipping', icon: Truck },
+  { id: 'orders', labelKey: 'nav.orders', icon: ShoppingCart },
+  { id: 'reports', labelKey: 'nav.reports', icon: FileText },
+  { id: 'drivers', labelKey: 'nav.drivers', icon: Truck },
+  { id: 'finance', labelKey: 'nav.finance', icon: AlertCircle },
 ];
 
+// Role labels are now accessed via t('roles.xxx') in components
 export const ROLE_LABELS = {
   super_admin: 'Super Admin',
   admin: 'Admin',
@@ -32,19 +33,20 @@ export const ROLE_LABELS = {
   pending: 'Chờ duyệt',
 };
 
+// Status labels — components should use t('status.xxx') instead of these
 export const STATUS_DATA = {
-  pending: { label: 'Chờ duyệt', color: 'yellow' },
-  approved: { label: 'Đã duyệt', color: 'blue' },
-  ready_to_print: { label: 'Chờ in', color: 'orange' },
-  shipping: { label: 'Đang giao', color: 'purple' },
-  completed: { label: 'Hoàn thành', color: 'green' },
-  rejected: { label: 'Đã hủy', color: 'red' },
+  pending: { labelKey: 'status.cho_duyet', color: 'yellow' },
+  approved: { labelKey: 'status.da_duyet', color: 'blue' },
+  ready_to_print: { labelKey: 'status.cho_xuat_kho', color: 'orange' },
+  shipping: { labelKey: 'status.dang_giao', color: 'purple' },
+  completed: { labelKey: 'status.hoan_thanh', color: 'green' },
+  rejected: { labelKey: 'status.huy', color: 'red' },
 };
 
 export const PRODUCTION_ORDER_STATUS_DATA = {
-  waiting_material: { label: 'Chờ nguyên liệu', color: 'yellow' },
-  ready: { label: 'Sẵn sàng sản xuất', color: 'blue' },
-  producing: { label: 'Đang sản xuất', color: 'orange' },
-  completed: { label: 'Hoàn thành', color: 'green' },
-  cancelled: { label: 'Hủy', color: 'red' },
+  waiting_material: { labelKey: 'production_orders.waiting_material', color: 'yellow' },
+  ready: { labelKey: 'production_orders.ready', color: 'blue' },
+  producing: { labelKey: 'production_orders.producing', color: 'orange' },
+  completed: { labelKey: 'production_orders.completed', color: 'green' },
+  cancelled: { labelKey: 'production_orders.cancelled', color: 'red' },
 };

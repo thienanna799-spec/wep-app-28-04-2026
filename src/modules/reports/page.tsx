@@ -151,6 +151,7 @@ const ReportsPage: React.FC = () => {
 
 // ─── Inline Materials Tab ─────────────────────────────────────────────────
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import ChartZoom from '../../components/ui/ChartZoom';
 
 const MaterialsTab: React.FC<{ data: any; loading: boolean }> = ({ data, loading }) => {
   if (loading || !data) return <div className="space-y-4">{[...Array(2)].map((_, i) => <div key={i} className="h-64 bg-slate-100 rounded-2xl animate-pulse" />)}</div>;
@@ -166,7 +167,7 @@ const MaterialsTab: React.FC<{ data: any; loading: boolean }> = ({ data, loading
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <p className="text-xs font-bold text-slate-500 uppercase">Chi phí ước tính</p>
-          <span className="text-2xl font-black text-blue-600">{(totalEstimatedCost || 0).toLocaleString('vi-VN')}₫</span>
+          <span className="text-2xl font-black text-blue-600">₱{(totalEstimatedCost || 0).toLocaleString('en-PH')}</span>
         </div>
         <div className="bg-white rounded-2xl border border-red-100 p-5">
           <p className="text-xs font-bold text-red-500 uppercase">NVL thiếu</p>
@@ -177,16 +178,18 @@ const MaterialsTab: React.FC<{ data: any; loading: boolean }> = ({ data, loading
       {materialUsage && materialUsage.length > 0 && (
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <h4 className="text-sm font-bold text-slate-900 mb-4">📊 Tiêu thụ NVL (Thực tế vs Kế hoạch)</h4>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={materialUsage.slice(0, 10)}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis dataKey="name" tick={{ fontSize: 10 }} angle={-15} textAnchor="end" height={60} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip contentStyle={{ borderRadius: 12 }} />
-              <Bar dataKey="exported" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Thực tế" />
-              <Bar dataKey="planned" fill="#94a3b8" radius={[4, 4, 0, 0]} name="Kế hoạch" />
-            </BarChart>
-          </ResponsiveContainer>
+          <ChartZoom title="Tiêu thụ NVL (Thực tế vs Kế hoạch)" height="300px">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={materialUsage.slice(0, 10)}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis dataKey="name" tick={{ fontSize: 10 }} angle={-15} textAnchor="end" height={60} />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip contentStyle={{ borderRadius: 12 }} />
+                <Bar dataKey="exported" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Thực tế" />
+                <Bar dataKey="planned" fill="#94a3b8" radius={[4, 4, 0, 0]} name="Kế hoạch" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartZoom>
         </div>
       )}
 

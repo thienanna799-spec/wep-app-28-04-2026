@@ -3,6 +3,7 @@ import { CheckCircle2, Settings, XCircle, QrCode, PackageCheck, AlertTriangle, B
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
 import Input from '../../../components/ui/Input';
+import { useTranslation } from 'react-i18next';
 
 type RollQuality = 'new' | 'loi' | 'hong';
 
@@ -10,13 +11,14 @@ interface ScanToStockPanelProps {
   onScan: (code: string, quality: RollQuality) => Promise<boolean>;
 }
 
-const QUALITY_OPTIONS: { value: RollQuality; label: string; desc: string; icon: any; color: string; bgColor: string; borderColor: string }[] = [
-  { value: 'new', label: 'Hàng mới (OK)', desc: 'Đạt chất lượng', icon: PackageCheck, color: 'text-green-600', bgColor: 'bg-green-50', borderColor: 'border-green-500 ring-green-500/30' },
-  { value: 'loi', label: 'Hàng lỗi', desc: 'Có lỗi nhỏ', icon: AlertTriangle, color: 'text-amber-600', bgColor: 'bg-amber-50', borderColor: 'border-amber-500 ring-amber-500/30' },
-  { value: 'hong', label: 'Hàng hỏng', desc: 'Không sử dụng được', icon: Ban, color: 'text-red-600', bgColor: 'bg-red-50', borderColor: 'border-red-500 ring-red-500/30' },
+const QUALITY_OPTIONS_BASE: { value: RollQuality; labelKey: string; descKey: string; icon: any; color: string; bgColor: string; borderColor: string }[] = [
+  { value: 'new', labelKey: 'production.quality_new', descKey: 'production.quality_new_desc', icon: PackageCheck, color: 'text-green-600', bgColor: 'bg-green-50', borderColor: 'border-green-500 ring-green-500/30' },
+  { value: 'loi', labelKey: 'production.quality_defect', descKey: 'production.quality_defect_desc', icon: AlertTriangle, color: 'text-amber-600', bgColor: 'bg-amber-50', borderColor: 'border-amber-500 ring-amber-500/30' },
+  { value: 'hong', labelKey: 'production.quality_damaged', descKey: 'production.quality_damaged_desc', icon: Ban, color: 'text-red-600', bgColor: 'bg-red-50', borderColor: 'border-red-500 ring-red-500/30' },
 ];
 
 const ScanToStockPanel: React.FC<ScanToStockPanelProps> = ({ onScan }) => {
+  const { t } = useTranslation();
   const [showScanner, setShowScanner] = useState(false);
   const [scanInput, setScanInput] = useState('');
   const [quality, setQuality] = useState<RollQuality>('new');
@@ -27,12 +29,12 @@ const ScanToStockPanel: React.FC<ScanToStockPanelProps> = ({ onScan }) => {
     if (!scanInput) return;
     const currentScan = scanInput;
     const selectedQuality = quality;
-    const qualityLabel = QUALITY_OPTIONS.find(q => q.value === selectedQuality)?.label || 'Hàng mới';
+    const qualityLabel = t(QUALITY_OPTIONS_BASE.find(q => q.value === selectedQuality)?.labelKey || 'production.quality_new');
     const success = await onScan(scanInput, selectedQuality);
     if (success) {
-      setScanMessage({ type: 'success', text: `✅ Nhập kho: ${currentScan} — ${qualityLabel}` });
+      setScanMessage({ type: 'success', text: `✅ ${t('production.scan_success')}: ${currentScan} — ${qualityLabel}` });
     } else {
-      setScanMessage({ type: 'error', text: '❌ Mã QR không hợp lệ hoặc lỗi nhập kho!' });
+      setScanMessage({ type: 'error', text: `❌ ${t('production.scan_error')}` });
     }
     setScanInput('');
     setTimeout(() => setScanMessage(null), 4000);
@@ -44,11 +46,11 @@ const ScanToStockPanel: React.FC<ScanToStockPanelProps> = ({ onScan }) => {
       <div className="flex justify-between items-center">
         <h3 className="text-xl font-bold text-gray-900 flex items-center gap-2">
           <CheckCircle2 className="w-6 h-6 text-green-600" />
-          Nhập kho (Scan QR)
+          {t('production.scan_title')}
         </h3>
         <Button variant="ghost" onClick={() => setShowScanner(!showScanner)} className="text-blue-600 text-xs">
           {showScanner ? <XCircle className="w-4 h-4" /> : <Settings className="w-4 h-4" />}
-          {showScanner ? ' Đóng cài đặt' : ' Cài đặt máy scan'}
+          {showScanner ? ` ${t('common.close')}` : ` ${t('production.scanner_settings')}`}
         </Button>
       </div>
       <Card className="p-6 space-y-5">
@@ -56,10 +58,10 @@ const ScanToStockPanel: React.FC<ScanToStockPanelProps> = ({ onScan }) => {
         <div className="space-y-2">
           <label className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
             <PackageCheck className="w-4 h-4 text-slate-500" />
-            Phân loại chất lượng
+            {t('production.quality_classification')}
           </label>
           <div className="grid grid-cols-3 gap-2">
-            {QUALITY_OPTIONS.map(opt => {
+            {QUALITY_OPTIONS_BASE.map(opt => {
               const Icon = opt.icon;
               const isSelected = quality === opt.value;
               return (
@@ -67,9 +69,9 @@ const ScanToStockPanel: React.FC<ScanToStockPanelProps> = ({ onScan }) => {
                   className={`p-3 rounded-xl border-2 transition-all duration-200 text-left ${isSelected ? `${opt.borderColor} ${opt.bgColor} ring-2 shadow-sm` : 'border-slate-200 bg-white hover:border-slate-300'}`}>
                   <div className="flex items-center gap-2 mb-1">
                     <Icon className={`w-4 h-4 ${isSelected ? opt.color : 'text-slate-400'}`} />
-                    <span className={`text-sm font-bold ${isSelected ? opt.color : 'text-slate-600'}`}>{opt.label}</span>
+                    <span className={`text-sm font-bold ${isSelected ? opt.color : 'text-slate-600'}`}>{t(opt.labelKey)}</span>
                   </div>
-                  <p className={`text-[10px] ${isSelected ? opt.color : 'text-slate-400'}`}>{opt.desc}</p>
+                  <p className={`text-[10px] ${isSelected ? opt.color : 'text-slate-400'}`}>{t(opt.descKey)}</p>
                 </button>
               );
             })}
@@ -80,9 +82,9 @@ const ScanToStockPanel: React.FC<ScanToStockPanelProps> = ({ onScan }) => {
         <form onSubmit={handleScanRoll} className="space-y-4">
           <div className="relative">
             <Input
-              id="scan-input" label="Quét mã QR tại đây" autoFocus
+              id="scan-input" label={t('production.scan_qr_here')} autoFocus
               value={scanInput} onChange={(e: any) => setScanInput(e.target.value)}
-              placeholder="Ghi nhận mã từ máy quét..."
+              placeholder={t('production.scan_placeholder')}
               className="pl-4 h-14 text-lg font-mono border-2 focus:border-blue-600"
             />
             <div className="absolute right-3 top-9 p-2 bg-blue-50 text-blue-600 rounded">
@@ -95,14 +97,13 @@ const ScanToStockPanel: React.FC<ScanToStockPanelProps> = ({ onScan }) => {
             </div>
           )}
           <Button type="submit" className={`w-full h-12 ${quality === 'new' ? 'bg-green-600 hover:bg-green-700' : quality === 'loi' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-red-600 hover:bg-red-700'}`}>
-            Xác nhận nhập kho — {QUALITY_OPTIONS.find(q => q.value === quality)?.label}
+            {t('production.confirm_stock')} — {t(QUALITY_OPTIONS_BASE.find(q => q.value === quality)?.labelKey || 'production.quality_new')}
           </Button>
         </form>
         <div className="p-4 bg-blue-50 rounded-xl text-xs text-blue-700 border border-blue-100 leading-relaxed">
           <p className="flex items-start gap-2">
-            <span className="font-bold flex-shrink-0">LƯU Ý:</span>
-            Máy scan cầm tay sẽ tự động điền mã vào ô trên và thực hiện lệnh Enter để nhập liệu nhanh.
-            Mặc định phân loại là <strong>Hàng mới (OK)</strong>.
+            <span className="font-bold flex-shrink-0">{t('production.note_label')}:</span>
+            {t('production.scan_note')}
           </p>
         </div>
       </Card>

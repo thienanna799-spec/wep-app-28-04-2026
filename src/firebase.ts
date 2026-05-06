@@ -30,6 +30,9 @@ export const signInWithGoogle = async () => {
     } else if (error.code === 'auth/unauthorized-domain') {
       alert(`Lỗi: Domain "${window.location.hostname}" chưa được thêm vào Firebase Console.\n\nVào Firebase Console > Authentication > Settings > Authorized domains và thêm "localhost".`);
       throw error;
+    } else if (error.code === 'auth/cancelled-popup-request') {
+      console.warn('[Firebase] Popup request cancelled by user.');
+      throw error;
     } else {
       alert('Lỗi đăng nhập: ' + error.message);
       throw error;

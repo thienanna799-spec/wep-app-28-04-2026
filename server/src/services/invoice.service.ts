@@ -8,6 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import puppeteer from 'puppeteer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,6 +18,7 @@ const __dirname = path.dirname(__filename);
 export interface InvoiceItem {
   no: number;
   productName: string;
+  sku: string;
   pcs: number;
   quantity: number;
   unit: string;
@@ -40,6 +42,7 @@ export interface InvoiceData {
   shippingFee: number;
   totalPrice: number;
   notes?: string;
+  telegramChatId?: string;
   companyLogo?: string;
   companyAddress?: string;
   companyPhone?: string;
@@ -80,7 +83,7 @@ const STATUS_LABEL_MAP: Record<string, string> = {
 // ── Formatter ──────────────────────────────────────────────
 
 function formatVND(amount: number): string {
-  return amount.toLocaleString('vi-VN') + ' đ';
+  return '₱' + amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 // ── Template Renderer ──────────────────────────────────────
@@ -95,7 +98,7 @@ export function renderInvoiceHTML(data: InvoiceData): string {
   const rows = data.items.map(item => `
     <tr>
       <td>${item.no}</td>
-      <td class="product-name">${item.productName}</td>
+      <td class="product-name">${item.sku || item.productName}</td>
       <td>${item.pcs}</td>
       <td>${item.quantity}</td>
       <td>${item.unit}</td>
@@ -179,30 +182,22 @@ export function renderInvoiceHTML(data: InvoiceData): string {
 export async function generateInvoicePDF(data: InvoiceData): Promise<Buffer> {
   const html = renderInvoiceHTML(data);
 
-  // Dynamic import so the server still starts without puppeteer
-  let puppeteer;
-  try {
-    puppeteer = await import('puppeteer');
-  } catch {
-    throw new Error(
-      'Puppeteer is required for PDF generation. Install it: npm install puppeteer'
-    );
-  }
-
-  const browser = await puppeteer.default.launch({
+  const browser = await puppeteer.launch({
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    timeout: 10000,
   });
 
   try {
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
+    await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 15000 });
 
     const pdf = await page.pdf({
       format: 'A4',
       landscape: true,
       printBackground: true,
       margin: { top: '0', right: '0', bottom: '0', left: '0' },
+      timeout: 15000,
     });
 
     return Buffer.from(pdf);
@@ -220,6 +215,7 @@ export function buildInvoiceData(order: any, items: any[]): InvoiceData {
   const invoiceItems: InvoiceItem[] = items.map((item, idx) => ({
     no: idx + 1,
     productName: item.productName || 'Sản phẩm',
+    sku: item.sku || '',
     pcs: item.pcs || 1,
     quantity: item.quantity || 0,
     unit: item.unit || 'cuộn',
@@ -254,5 +250,6 @@ export function buildInvoiceData(order: any, items: any[]): InvoiceData {
     bankName: order._bankAccount?.bankName || undefined,
     bankAccountNumber: order._bankAccount?.accountNumber || undefined,
     bankAccountHolder: order._bankAccount?.accountHolder || undefined,
+    telegramChatId: order.customer?.telegramChatId || undefined,
   };
 }

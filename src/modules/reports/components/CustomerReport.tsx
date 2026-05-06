@@ -1,6 +1,7 @@
 import React from 'react';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { Users, RefreshCw } from 'lucide-react';
+import ChartZoom from '../../../components/ui/ChartZoom';
 
 interface Props { data: any; loading: boolean }
 
@@ -35,29 +36,33 @@ const CustomerReport: React.FC<Props> = ({ data, loading }) => {
         {/* Top customers */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <h4 className="text-sm font-bold text-slate-900 mb-4">🏆 Top khách hàng</h4>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={topCustomers?.slice(0, 10)} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis type="number" tick={{ fontSize: 11 }} />
-              <YAxis type="category" dataKey="name" tick={{ fontSize: 10 }} width={120} />
-              <Tooltip contentStyle={{ borderRadius: 12 }} />
-              <Bar dataKey="orderCount" fill="#3b82f6" radius={[0, 6, 6, 0]} name="Số đơn" />
-            </BarChart>
-          </ResponsiveContainer>
+          <ChartZoom title="Top khách hàng" height="300px">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={topCustomers?.slice(0, 10)} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis type="number" tick={{ fontSize: 11 }} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 10 }} width={120} />
+                <Tooltip contentStyle={{ borderRadius: 12 }} />
+                <Bar dataKey="orderCount" fill="#3b82f6" radius={[0, 6, 6, 0]} name="Số đơn" />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartZoom>
         </div>
 
         {/* Monthly trend */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <h4 className="text-sm font-bold text-slate-900 mb-4">📈 Đơn hàng theo tháng</h4>
-          <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={monthlyTrend}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip contentStyle={{ borderRadius: 12 }} />
-              <Line type="monotone" dataKey="count" stroke="#8b5cf6" strokeWidth={2.5} dot={{ r: 4 }} name="Số đơn" />
-            </LineChart>
-          </ResponsiveContainer>
+          <ChartZoom title="Đơn hàng theo tháng" height="300px">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={monthlyTrend}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip contentStyle={{ borderRadius: 12 }} />
+                <Line type="monotone" dataKey="count" stroke="#8b5cf6" strokeWidth={2.5} dot={{ r: 4 }} name="Số đơn" />
+              </LineChart>
+            </ResponsiveContainer>
+          </ChartZoom>
         </div>
       </div>
     </div>

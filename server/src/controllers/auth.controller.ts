@@ -54,6 +54,7 @@ export const googleAuth = asyncHandler(async (req: Request, res: Response) => {
 
   // Determine role
   const isDefaultAdmin = email === DEFAULT_ADMIN_EMAIL;
+  const isFromDriverApp = req.headers['x-client-app'] === 'DriverGo';
 
   // Find existing user by uid OR by email (handles seed data vs real Firebase uid conflict)
   let user = await prisma.user.findFirst({
@@ -74,7 +75,7 @@ export const googleAuth = asyncHandler(async (req: Request, res: Response) => {
       },
     });
   } else {
-    // New user — create with pending role
+    // New user — create with pending role (admin must approve before driver can work)
     user = await prisma.user.create({
       data: {
         uid: firebaseUid,
@@ -85,6 +86,35 @@ export const googleAuth = asyncHandler(async (req: Request, res: Response) => {
         status: 'active',
       },
     });
+  }
+
+  // ── Auto-create Driver record for APK registrations ──────────────────────────
+  if (isFromDriverApp) {
+    try {
+      const existingDriver = await prisma.driver.findFirst({ where: { userId: user.uid } });
+      if (!existingDriver) {
+        await prisma.driver.create({
+          data: {
+            userId: user.uid,
+            code: `DRV-${Date.now().toString().slice(-6)}`,
+            name: user.name,
+            phone: user.phone || '',
+            email: user.email,
+            address: '',
+            dob: '',
+            idCard: '',
+            licenseNo: '',
+            licenseType: '',
+            licenseExpiry: '',
+            joinedDate: new Date().toISOString().split('T')[0],
+            status: 'inactive',  // inactive until admin approves
+          },
+        });
+        console.log(`🚗 Auto-created Driver record for APK user: ${user.email}`);
+      }
+    } catch (driverErr: any) {
+      console.error('Failed to auto-create driver record:', driverErr.message);
+    }
   }
 
   // Log login
@@ -111,6 +141,16 @@ export const googleAuth = asyncHandler(async (req: Request, res: Response) => {
     role: user.role,
     status: user.status,
   });
+
+  // ── Notify web app about user login/registration via Socket.IO ──────────────
+  const io = req.app.get('io');
+  if (io) {
+    io.emit('user_updated', {
+      type: 'login',
+      user: { uid: user.uid, email: user.email, name: user.name, role: user.role },
+      source: isFromDriverApp ? 'apk' : 'web',
+    });
+  }
 
   sendSuccess(res, { token, user }, 200, 'Login successful');
 });

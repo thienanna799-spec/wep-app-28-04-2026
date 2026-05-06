@@ -1,6 +1,7 @@
 import React from 'react';
 import { History, Activity, TrendingUp, Lock } from 'lucide-react';
 import Card from '../../../components/ui/Card';
+import { useTranslation } from 'react-i18next';
 import { formatDateTime } from '../../../utils/format';
 
 interface LoginLog {
@@ -26,13 +27,14 @@ interface AdminLogsTabProps {
 }
 
 const AdminLogsTab: React.FC<AdminLogsTabProps> = ({ loginLogs, activityLogs }) => {
+  const { t } = useTranslation();
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <Card className="p-6">
         <div className="flex justify-between items-center mb-6">
           <h3 className="font-bold text-slate-900 flex items-center gap-2">
             <History className="w-5 h-5 text-indigo-500" />
-            Nhật ký Đăng nhập
+            {t('admin.login_logs')}
           </h3>
         </div>
         <div className="space-y-4 max-h-[600px] overflow-y-auto custom-scrollbar pr-2">
@@ -57,7 +59,7 @@ const AdminLogsTab: React.FC<AdminLogsTabProps> = ({ loginLogs, activityLogs }) 
         <div className="flex justify-between items-center mb-6">
           <h3 className="font-bold text-slate-900 flex items-center gap-2">
             <Activity className="w-5 h-5 text-indigo-500" />
-            Hoạt động Hệ thống
+            {t('admin.activity_logs')}
           </h3>
         </div>
         <div className="space-y-4 max-h-[600px] overflow-y-auto custom-scrollbar pr-2">

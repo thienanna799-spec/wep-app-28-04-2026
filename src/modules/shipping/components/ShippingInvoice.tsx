@@ -30,29 +30,349 @@ const ShippingInvoice: React.FC<ShippingInvoiceProps> = ({ isOpen, onClose, orde
     }
   }, [isOpen, orderId]);
 
+  const buildPrintHTML = () => {
+    if (!data) return '';
+    const itemRows = data.items.length > 0
+      ? data.items.map((item, idx) => `
+        <tr${idx % 2 !== 0 ? ' style="background:#f0f4fa"' : ''}>
+          <td>${item.no}</td>
+          <td style="text-align:left;font-family:'Courier New',monospace;color:#047857;font-weight:700">${(item as any).sku || '—'}</td>
+          <td class="product-name" style="text-align:left">${item.productName}</td>
+          <td style="font-weight:700">${item.quantity}</td>
+          <td>${item.unit}</td>
+          <td style="text-align:left">${item.note || ''}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="6" style="padding:20px;text-align:center;color:#8a8aa0;font-style:italic">Không có sản phẩm</td></tr>';
+
+    const notesHTML = data.notes ? `
+      <div class="notes-section">
+        <div class="notes-label">Ghi chú:</div>
+        <div>${data.notes}</div>
+      </div>` : '';
+
+    return `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Phiếu giao hàng - ${orderCode}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --brand-primary: #4a6fa5;
+      --brand-dark: #2c3e6b;
+      --brand-light: #b8cce4;
+      --brand-bg: #e8eef6;
+      --text-primary: #1a1a2e;
+      --text-secondary: #4a4a6a;
+      --text-muted: #8a8aa0;
+      --border-color: #c5d3e8;
+      --row-alt: #f0f4fa;
+    }
+
+    body {
+      font-family: 'Segoe UI', 'Roboto', 'Arial', sans-serif;
+      color: var(--text-primary);
+      background: #fff;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+
+    .invoice-page {
+      width: 297mm;
+      min-height: 210mm;
+      margin: 0 auto;
+      padding: 5mm 15mm 5mm;
+      background: #fff;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .invoice-page::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 5px;
+      background: linear-gradient(90deg, var(--brand-dark), var(--brand-primary));
+    }
+
+    .invoice-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 4mm;
+    }
+
+    .invoice-title {
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--brand-dark);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .invoice-meta { text-align: right; }
+    .invoice-meta-row {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 12px;
+    }
+    .invoice-meta-label {
+      color: var(--brand-primary);
+      font-weight: 700;
+      min-width: 50px;
+    }
+    .invoice-meta-value {
+      color: var(--text-primary);
+      font-weight: 600;
+      border-bottom: 1.5px solid var(--border-color);
+      min-width: 140px;
+      padding-bottom: 2px;
+    }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12mm;
+      margin-bottom: 5mm;
+    }
+    .company-info {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .company-logo {
+      width: 350px;
+      height: 120px;
+      object-fit: contain;
+      object-position: left center;
+      margin-left: 90px;
+    }
+    .customer-info { flex: 0 0 45%; }
+    .customer-header {
+      background: var(--brand-bg);
+      color: var(--brand-dark);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 5px 12px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      border-left: 3px solid var(--brand-primary);
+      margin-bottom: 6px;
+    }
+    .customer-row {
+      display: flex;
+      margin-bottom: 3px;
+      font-size: 12px;
+      border-bottom: 1px solid #e8ecf2;
+      padding: 3px 0;
+    }
+    .customer-label {
+      color: var(--text-secondary);
+      font-weight: 600;
+      min-width: 80px;
+    }
+    .customer-value {
+      color: var(--text-primary);
+      font-weight: 500;
+      flex: 1;
+    }
+
+    .products-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 4mm;
+      font-size: 12px;
+    }
+    .products-table thead th {
+      background: var(--brand-bg);
+      color: var(--brand-dark);
+      font-weight: 700;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 8px 10px;
+      border: 1px solid var(--border-color);
+      text-align: center;
+    }
+    .products-table thead th:nth-child(2) { text-align: left; }
+    .products-table tbody td {
+      padding: 7px 10px;
+      border: 1px solid var(--border-color);
+      text-align: center;
+      vertical-align: middle;
+    }
+    .products-table tbody td:nth-child(2) { text-align: left; }
+    .products-table tbody td.product-name { font-weight: 600; color: var(--text-primary); }
+
+    .notes-section {
+      margin-bottom: 5mm;
+      padding: 8px 12px;
+      background: #fafbfd;
+      border-left: 3px solid var(--brand-light);
+      border-radius: 0 6px 6px 0;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .notes-label { font-weight: 700; color: var(--text-primary); margin-bottom: 2px; }
+
+    .signatures {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4mm;
+    }
+    .signature-box {
+      text-align: center;
+      width: 30%;
+      margin-bottom: 20mm;
+    }
+    .signature-title {
+      font-weight: 700;
+      color: var(--brand-dark);
+      font-size: 12px;
+      margin-bottom: 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .signature-line {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    .invoice-footer {
+      text-align: center;
+      padding-top: 6mm;
+      border-top: 2px solid var(--brand-bg);
+      font-size: 9px;
+      color: var(--text-muted);
+      margin-top: auto;
+    }
+    .invoice-footer strong { color: var(--brand-primary); }
+
+    @media print {
+      body {
+        background: #fff;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        margin: 0;
+      }
+      .invoice-page {
+        margin: 0;
+        padding: 5mm 15mm 20mm;
+        width: 100%;
+        min-height: 100vh;
+        page-break-inside: avoid;
+      }
+      .invoice-footer {
+        position: fixed;
+        bottom: 0; left: 15mm; right: 15mm;
+        padding-bottom: 5mm;
+        background: white;
+      }
+      @page {
+        size: A4 landscape;
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="invoice-page">
+    <!-- Header -->
+    <div class="invoice-header">
+      <div class="invoice-title">PHIẾU GIAO HÀNG</div>
+      <div class="invoice-meta">
+        <div class="invoice-meta-row">
+          <span class="invoice-meta-label">Ngày</span>
+          <span class="invoice-meta-value">${data.invoiceDate}</span>
+        </div>
+        <div class="invoice-meta-row">
+          <span class="invoice-meta-label">Mã đơn</span>
+          <span class="invoice-meta-value">${orderCode}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Company + Customer -->
+    <div class="info-row">
+      <div class="company-info">
+        <img src="https://lh3.googleusercontent.com/d/1z8H8EFylPDsYjmuZvG8F8REP5dzOgcKw" alt="GEP Logo" class="company-logo" onerror="this.style.display='none'" />
+      </div>
+      <div class="customer-info">
+        <div class="customer-header">Khách hàng</div>
+        <div class="customer-row">
+          <span class="customer-label">Tên</span>
+          <span class="customer-value">${data.customerName}</span>
+        </div>
+        <div class="customer-row">
+          <span class="customer-label">Địa chỉ</span>
+          <span class="customer-value">${data.customerAddress}</span>
+        </div>
+        <div class="customer-row">
+          <span class="customer-label">SĐT</span>
+          <span class="customer-value">${data.customerPhone}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Products Table -->
+    <table class="products-table">
+      <thead>
+        <tr>
+          <th style="width:50px">STT</th>
+          <th>SKU</th>
+          <th>Sản phẩm</th>
+          <th style="width:80px">Số lượng</th>
+          <th style="width:70px">ĐVT</th>
+          <th style="width:150px">Ghi chú</th>
+        </tr>
+      </thead>
+      <tbody>${itemRows}</tbody>
+    </table>
+
+    ${notesHTML}
+
+    <!-- Signatures -->
+    <div class="signatures">
+      <div class="signature-box">
+        <div class="signature-title">Người giao</div>
+        <div class="signature-line">Ký, ghi rõ họ tên</div>
+      </div>
+      <div class="signature-box">
+        <div class="signature-title">Người nhận</div>
+        <div class="signature-line">Ký, ghi rõ họ tên</div>
+      </div>
+      <div class="signature-box">
+        <div class="signature-title">Tài xế</div>
+        <div class="signature-line">Ký, ghi rõ họ tên</div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="invoice-footer">
+      <strong>GEP Eco-Friendly Packaging</strong> · 275 Nguyễn Trãi, Thanh Xuân, Hà Nội · Tel: 08484847777
+    </div>
+  </div>
+</body>
+</html>`;
+  };
+
   const handlePrint = () => {
-    const el = document.getElementById('shipping-invoice-content');
-    if (!el) return;
-    const w = window.open('', '_blank', 'width=800,height=900');
+    const html = buildPrintHTML();
+    if (!html) return;
+    const w = window.open('', '_blank');
     if (!w) return;
-    w.document.write(`<!DOCTYPE html><html><head><title>Phiếu giao hàng - ${orderCode}</title>
-<style>body{font-family:Arial,sans-serif;margin:20px;color:#333}
-table{width:100%;border-collapse:collapse;margin:20px 0}
-th,td{border:1px solid #ddd;padding:8px;text-align:left;font-size:13px}
-th{background:#f5f5f5;font-weight:bold;text-transform:uppercase;font-size:11px}
-.header{display:flex;justify-content:space-between;border-bottom:2px solid #333;padding-bottom:15px;margin-bottom:20px}
-.logo{font-size:28px;font-weight:900;color:#1e3a5f}
-.customer{background:#f9f9f9;padding:15px;border-radius:8px;margin:15px 0}
-.signatures{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;margin-top:40px;text-align:center}
-.sig-box{padding:20px 10px;border-top:1px solid #ccc}
-.sig-label{font-weight:bold;font-size:11px;text-transform:uppercase;letter-spacing:1px}
-.sig-sub{font-size:10px;color:#999;font-style:italic;margin-top:4px}
-.footer{text-align:center;font-size:10px;color:#999;margin-top:30px;border-top:1px solid #eee;padding-top:10px}
-@media print{body{margin:0}}</style></head><body>
-${el.innerHTML}
-<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script>
-</body></html>`);
+    w.document.write(html);
     w.document.close();
+    w.addEventListener('load', () => {
+      setTimeout(() => w.print(), 400);
+    });
   };
 
   const handleDownload = async () => {
@@ -109,6 +429,7 @@ ${el.innerHTML}
               <thead>
                 <tr className="bg-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                   <th className="px-3 py-2.5 text-center w-10">STT</th>
+                  <th className="px-3 py-2.5">SKU</th>
                   <th className="px-3 py-2.5">Sản phẩm</th>
                   <th className="px-3 py-2.5 text-center w-20">Số lượng</th>
                   <th className="px-3 py-2.5 text-center w-16">ĐVT</th>
@@ -120,6 +441,7 @@ ${el.innerHTML}
                   data.items.map((item, idx) => (
                     <tr key={idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}>
                       <td className="px-3 py-2 text-center text-xs text-slate-400">{item.no}</td>
+                      <td className="px-3 py-2 text-xs font-mono text-emerald-700 font-bold">{(item as any).sku || '—'}</td>
                       <td className="px-3 py-2 text-sm font-semibold text-slate-800">{item.productName}</td>
                       <td className="px-3 py-2 text-center text-sm font-bold text-slate-900">{item.quantity}</td>
                       <td className="px-3 py-2 text-center text-xs text-slate-500">{item.unit}</td>
@@ -127,7 +449,7 @@ ${el.innerHTML}
                     </tr>
                   ))
                 ) : (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-400 italic">Không có sản phẩm</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-400 italic">Không có sản phẩm</td></tr>
                 )}
               </tbody>
             </table>

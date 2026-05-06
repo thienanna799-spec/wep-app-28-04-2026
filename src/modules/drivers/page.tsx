@@ -13,6 +13,7 @@ import { useFuelLogs } from './hooks/useFuelLogs';
 import { useVehicleMaintenances } from './hooks/useVehicleMaintenances';
 import { driverService } from './services/driver.service';
 import { vehicleService } from './services/vehicle.service';
+import { useSocket } from '../../hooks/useSocket';
 
 // Components
 import { DriverStatsCards } from './components/DriverStatsCards';
@@ -31,10 +32,16 @@ import DriverLogsTab from './components/DriverLogsTab';
 
 const DriverTeamPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'drivers' | 'vehicles' | 'map' | 'logs' | 'stats'>('drivers');
-  const { drivers, loading: driversLoading } = useDrivers();
-  const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { drivers, loading: driversLoading, refetch: refetchDrivers } = useDrivers();
+  const { vehicles, loading: vehiclesLoading, refetch: refetchVehicles } = useVehicles();
   const { fuelLogs } = useFuelLogs();
   const { maintenances } = useVehicleMaintenances();
+
+  // Real-time: auto-refresh drivers when APK users register or check-in vehicles
+  useSocket({
+    onUserUpdate: () => refetchDrivers(),
+    onDriverVehicleUpdate: () => { refetchDrivers(); refetchVehicles(); },
+  });
 
   // Search & Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -87,8 +94,10 @@ const DriverTeamPage: React.FC = () => {
       }
       setIsDriverModalOpen(false);
       setSelectedDriver(null);
-    } catch (error) {
+      refetchDrivers();
+    } catch (error: any) {
       console.error(error);
+      alert('Lỗi: ' + (error.message || 'Không thể lưu tài xế'));
     } finally {
       setIsFormLoading(false);
     }
@@ -104,8 +113,10 @@ const DriverTeamPage: React.FC = () => {
       }
       setIsVehicleModalOpen(false);
       setSelectedVehicle(null);
-    } catch (error) {
+      refetchVehicles();
+    } catch (error: any) {
       console.error(error);
+      alert('Lỗi: ' + (error.message || 'Không thể lưu phương tiện'));
     } finally {
       setIsFormLoading(false);
     }
@@ -122,6 +133,8 @@ const DriverTeamPage: React.FC = () => {
       
       setIsAssignModalOpen(false);
       setSelectedDriver(null);
+      refetchDrivers();
+      refetchVehicles();
     } catch (error) {
       console.error(error);
     } finally {
@@ -150,11 +163,7 @@ const DriverTeamPage: React.FC = () => {
               <Plus className="w-4 h-4 mr-2" /> Thêm tài xế
             </Button>
           )}
-          {activeTab === 'vehicles' && (
-            <Button onClick={() => { setSelectedVehicle(null); setIsVehicleModalOpen(true); }} className="shadow-lg shadow-blue-500/20">
-              <Plus className="w-4 h-4 mr-2" /> Thêm xe
-            </Button>
-          )}
+
         </div>
       </div>
 
@@ -216,9 +225,17 @@ const DriverTeamPage: React.FC = () => {
             vehicles={vehicles}
             onView={(d) => { setSelectedDriver(d); setIsDetailOpen(true); }}
             onEdit={(d) => { setSelectedDriver(d); setIsDriverModalOpen(true); }}
-            onBlock={(d) => { 
-               driverService.update(d.id, { status: d.status === 'blocked' ? 'available' : 'blocked' });
+            onBlock={async (d) => { 
+               const action = d.status === 'blocked' ? 'Mở khóa' : 'Khóa';
+               if (!confirm(`${action} tài xế ${d.name}?`)) return;
+               try {
+                 await driverService.update(d.id, { status: d.status === 'blocked' ? 'available' : 'blocked' });
+                 refetchDrivers();
+               } catch (e: any) {
+                 alert('Lỗi: ' + (e.message || 'Không thể cập nhật'));
+               }
             }}
+            onAssign={(d) => { setSelectedDriver(d); setIsAssignModalOpen(true); }}
           />
         </div>
       )}
@@ -228,23 +245,64 @@ const DriverTeamPage: React.FC = () => {
           vehicles={filteredVehicles} 
           onView={(v) => { setSelectedVehicle(v); setIsDetailOpen(true); }}
           onEdit={(v) => { setSelectedVehicle(v); setIsVehicleModalOpen(true); }}
+          onAdd={() => { setSelectedVehicle(null); setIsVehicleModalOpen(true); }}
         />
       )}
 
       {activeTab === 'map' && (
-        <DriverLocationMap 
-          locations={drivers.filter(d => d.status === 'delivering').map(d => ({
-            driverId: d.id,
-            driverName: d.name,
-            lat: 0,
-            lng: 0,
-            status: DRIVER_STATUS_LABELS[d.status]
-          }))} 
-        />
+        <DriverLocationMap drivers={drivers} />
       )}
 
       {activeTab === 'logs' && (
         <DriverLogsTab fuelLogs={fuelLogs} maintenances={maintenances} drivers={drivers} vehicles={vehicles} />
+      )}
+
+      {activeTab === 'stats' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="p-5 border-none shadow-md">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tổng tài xế</p>
+              <p className="text-3xl font-black text-slate-900 mt-1">{stats.totalDrivers}</p>
+              <p className="text-xs text-emerald-600 mt-1">{stats.availableDrivers} sẵn sàng · {stats.deliveringDrivers} đang giao</p>
+            </Card>
+            <Card className="p-5 border-none shadow-md">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Phương tiện</p>
+              <p className="text-3xl font-black text-slate-900 mt-1">{vehicles.length}</p>
+              <p className="text-xs text-blue-600 mt-1">{stats.activeVehicles} hoạt động · {stats.maintenanceVehicles} bảo trì</p>
+            </Card>
+            <Card className="p-5 border-none shadow-md">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Chi phí nhiên liệu</p>
+              <p className="text-3xl font-black text-orange-600 mt-1">{formatCurrency(stats.totalFuelCost)}</p>
+              <p className="text-xs text-slate-400 mt-1">{fuelLogs.length} lượt nạp</p>
+            </Card>
+            <Card className="p-5 border-none shadow-md">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Chi phí bảo trì</p>
+              <p className="text-3xl font-black text-rose-600 mt-1">{formatCurrency(stats.totalMaintenanceCost)}</p>
+              <p className="text-xs text-slate-400 mt-1">{maintenances.length} lần bảo trì</p>
+            </Card>
+          </div>
+          <Card className="p-6 border-none shadow-md">
+            <h3 className="text-sm font-black text-slate-700 mb-4">Giao hàng</h3>
+            <div className="flex items-center gap-8">
+              <div>
+                <p className="text-4xl font-black text-emerald-600">{stats.successfulDeliveries}</p>
+                <p className="text-xs text-slate-400">Thành công</p>
+              </div>
+              <div>
+                <p className="text-4xl font-black text-rose-500">{stats.failedDeliveries}</p>
+                <p className="text-xs text-slate-400">Thất bại</p>
+              </div>
+              <div>
+                <p className="text-4xl font-black text-blue-600">
+                  {stats.successfulDeliveries + stats.failedDeliveries > 0
+                    ? Math.round((stats.successfulDeliveries / (stats.successfulDeliveries + stats.failedDeliveries)) * 100)
+                    : 0}%
+                </p>
+                <p className="text-xs text-slate-400">Tỷ lệ thành công</p>
+              </div>
+            </div>
+          </Card>
+        </div>
       )}
 
       {/* Modals */}

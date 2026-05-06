@@ -1,26 +1,40 @@
 /**
- * useCustomers – Main data hook for customer list
+ * useCustomers – Main data hook for customer list (CRM v2)
  * ─────────────────────────────────────────────────────────
- * Supports debounced search, type filter, and province filter.
+ * Supports debounced search + multi-dimension CRM filters.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../../../services/api';
 import { Customer } from '../types';
 
-export const useCustomers = (searchTerm?: string, typeFilter?: string, provinceFilter?: string) => {
+export interface CustomerFilters {
+  search?: string;
+  type?: string;
+  province?: string;
+  platform?: string;
+  status?: string;
+  group?: string;
+  boss?: string;
+}
+
+export const useCustomers = (filters: CustomerFilters = {}) => {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const fetchCustomers = useCallback(async (search?: string, type?: string, province?: string) => {
+  const fetchCustomers = useCallback(async (f: CustomerFilters) => {
     setLoading(true);
     try {
       const params: any = {};
-      if (search) params.search = search;
-      if (type) params.type = type;
-      if (province) params.province = province;
+      if (f.search) params.search = f.search;
+      if (f.type) params.type = f.type;
+      if (f.province) params.province = f.province;
+      if (f.platform) params.platform = f.platform;
+      if (f.status) params.status = f.status;
+      if (f.group) params.group = f.group;
+      if (f.boss) params.boss = f.boss;
       const qs = new URLSearchParams(params).toString();
       const data = await api.get<Customer[]>(`/customers${qs ? `?${qs}` : ''}`);
       setCustomers(data);
@@ -36,10 +50,10 @@ export const useCustomers = (searchTerm?: string, typeFilter?: string, provinceF
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      fetchCustomers(searchTerm, typeFilter, provinceFilter);
-    }, searchTerm ? 400 : 0); // Instant for filter changes, debounced for search
+      fetchCustomers(filters);
+    }, filters.search ? 400 : 0);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [searchTerm, typeFilter, provinceFilter, fetchCustomers]);
+  }, [filters.search, filters.type, filters.province, filters.platform, filters.status, filters.group, filters.boss, fetchCustomers]);
 
-  return { customers, loading, error, refetch: () => fetchCustomers(searchTerm, typeFilter, provinceFilter) };
+  return { customers, loading, error, refetch: () => fetchCustomers(filters) };
 };

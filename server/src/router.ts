@@ -7,11 +7,14 @@ import { getUsers, getUser, updateUserRole, updateUserStatus, deleteUser } from 
 import {
   getOrders, getOrder, createOrder, updateOrder,
   approveOrder, rejectOrder, cancelOrder, updateOrderStatus,
-  deleteOrder, getOrderItems, getOrderLogs
+  deleteOrder, getOrderItems, getOrderLogs, updatePaymentStatus
 } from './controllers/orders.controller.js';
 import {
   pickRollToOrder, assignDriverToOrder, completeDelivery, failDelivery
 } from './controllers/orders.dispatch.controller.js';
+import {
+  getDeliveryProofs, uploadDeliveryProof, deleteDeliveryProof, checkDeliveryProofs
+} from './controllers/delivery-proof.controller.js';
 import {
   getMaterials, getMaterial, createMaterial, updateMaterial, deleteMaterial,
   getTransactions, createTransaction, getBOM, saveBOM,
@@ -26,7 +29,8 @@ import {
 } from './controllers/rolls.controller.js';
 import {
   getShippingOrders, getShippingOrder, getShippingTracking, createShippingOrder,
-  scanRollToShipping, assignDriver, logDeliveryAction, returnShipping
+  scanRollToShipping, assignDriver, logDeliveryAction, returnShipping,
+  previewPickingSlip, downloadPickingSlipPDF, getPickingSlipData
 } from './controllers/shipping.controller.js';
 import {
   getDrivers, getDriver, createDriver, updateDriver, deleteDriver,
@@ -34,7 +38,12 @@ import {
   getVehicles, getVehicle, createVehicle, updateVehicle,
   getVehicleMaintenances, addVehicleMaintenance,
   getFuelLogs, addFuelLog,
+  getMyDriver, updateMyDriver, uploadMyDocuments,
 } from './controllers/drivers.controller.js';
+import {
+  getDailyLogs, getMyDailyLogs, checkInDailyLog,
+  checkOutDailyLog, addFuelDailyLog, deleteDailyLog,
+} from './controllers/daily-logs.controller.js';
 import {
   getLoginLogs, createLoginLog, getActivityLogs,
   createActivityLog, getReportsOverview,
@@ -46,6 +55,12 @@ import {
   getCustomers, getCustomer, searchCustomers, createCustomer, updateCustomer, deleteCustomer,
   getCustomerOrders, getCustomerHistory, checkPhone,
 } from './controllers/customers.controller.js';
+import {
+  downloadCustomerTemplate, importCustomers,
+} from './controllers/customers-import.controller.js';
+import {
+  downloadPricingTemplate, importPricing, getCustomerPricing, exportPricing, updatePricingRule,
+} from './controllers/customers-pricing.controller.js';
 import {
   getBankAccounts, getDefaultBankAccount, createBankAccount, updateBankAccount, deleteBankAccount,
 } from './controllers/bank-accounts.controller.js';
@@ -59,6 +74,22 @@ import {
   getReportInventory, getReportDelivery, getReportCustomers,
   exportReport, getReportFilterOptions,
 } from './controllers/reports.controller.js';
+import {
+  createImportBatch, getImportBatches, getImportBatch, scanManualRoll,
+  downloadImportTemplate, importExcel,
+} from './controllers/import-batch.controller.js';
+import {
+  getStockSummary, syncStock, lookupSubSku,
+} from './controllers/stock-sync.controller.js';
+import {
+  getProductCatalog, getProductCatalogItem,
+} from './controllers/product-catalog.controller.js';
+import {
+  getContactLogs, createContactLog,
+} from './controllers/contact-logs.controller.js';
+import {
+  getPermissions, updatePermissions,
+} from './controllers/permissions.controller.js';
 
 const router = Router();
 
@@ -92,6 +123,13 @@ router.post('/orders/:id/complete-delivery', requireAuth, requireActive, complet
 router.post('/orders/:id/fail-delivery', requireAuth, requireActive, failDelivery);
 router.get('/orders/:id/items', requireAuth, requireActive, getOrderItems);
 router.get('/orders/:id/logs', requireAuth, requireActive, getOrderLogs);
+router.put('/orders/:id/payment-status', requireAuth, requireActive, updatePaymentStatus);
+router.get('/orders/:id/delivery-proofs', requireAuth, requireActive, getDeliveryProofs);
+router.post('/orders/:id/delivery-proofs', requireAuth, requireActive, uploadDeliveryProof);
+router.delete('/orders/:id/delivery-proofs/:proofId', requireAuth, requireActive, deleteDeliveryProof);
+router.get('/orders/:id/delivery-proofs/check', requireAuth, requireActive, checkDeliveryProofs);
+router.get('/orders/:id/contact-logs', requireAuth, requireActive, getContactLogs);
+router.post('/orders/:id/contact-logs', requireAuth, requireActive, createContactLog);
 
 // ── Materials ───────────────────────────────────────────
 router.get('/materials', requireAuth, requireActive, getMaterials);
@@ -124,6 +162,23 @@ router.put('/rolls/:id/transfer', requireAuth, requireActive, transferRoll);
 router.post('/rolls/inventory-check', requireAuth, requireActive, saveInventoryCheck);
 router.get('/inventory/storage-capacity', requireAuth, requireActive, getStorageCapacity);
 
+// ── Manual Import ───────────────────────────────────────
+router.post('/inventory/import-batch', requireAuth, requireActive, createImportBatch);
+router.get('/inventory/import-batch', requireAuth, requireActive, getImportBatches);
+router.get('/inventory/import-batch/:id', requireAuth, requireActive, getImportBatch);
+router.post('/inventory/scan-manual', requireAuth, requireActive, scanManualRoll);
+router.get('/inventory/import-template', requireAuth, requireActive, downloadImportTemplate);
+router.post('/inventory/import-excel', requireAuth, requireActive, importExcel);
+
+// ── Stock Sync (Tổng hợp tồn) ──────────────────────────
+router.get('/inventory/stock-summary', requireAuth, requireActive, getStockSummary);
+router.post('/inventory/sync-stock', requireAuth, requireActive, syncStock);
+router.get('/inventory/lookup-subsku', requireAuth, requireActive, lookupSubSku);
+
+// ── Product Catalog (Tổng sản phẩm) ────────────────────
+router.get('/inventory/products', requireAuth, requireActive, getProductCatalog);
+router.get('/inventory/products/:id', requireAuth, requireActive, getProductCatalogItem);
+
 // ── Shipping ────────────────────────────────────────────
 router.get('/shipping', requireAuth, requireActive, getShippingOrders);
 router.get('/shipping/:id', requireAuth, requireActive, getShippingOrder);
@@ -133,8 +188,16 @@ router.post('/shipping/:id/scan', requireAuth, requireActive, scanRollToShipping
 router.put('/shipping/:id/assign-driver', requireAuth, requireActive, assignDriver);
 router.post('/shipping/:id/delivery-log', requireAuth, requireActive, logDeliveryAction);
 router.put('/shipping/:id/return', requireAuth, requireActive, returnShipping);
+router.get('/shipping/:id/picking-slip/preview', requireAuth, requireActive, previewPickingSlip);
+router.get('/shipping/:id/picking-slip/pdf', requireAuth, requireActive, downloadPickingSlipPDF);
+router.get('/shipping/:id/picking-slip/data', requireAuth, requireActive, getPickingSlipData);
 
 // ── Drivers ─────────────────────────────────────────────
+// Self-service endpoints (must come before :id routes)
+router.get('/drivers/me', requireAuth, requireActive, getMyDriver);
+router.put('/drivers/me', requireAuth, requireActive, updateMyDriver);
+router.post('/drivers/me/documents', requireAuth, requireActive, uploadMyDocuments);
+
 router.get('/drivers', requireAuth, requireActive, getDrivers);
 router.get('/drivers/locations', requireAuth, requireActive, getAllLocations);
 router.get('/drivers/:id', requireAuth, requireActive, getDriver);
@@ -156,12 +219,24 @@ router.post('/vehicles/:id/maintenances', requireAuth, requireActive, addVehicle
 router.get('/fuel-logs', requireAuth, requireActive, getFuelLogs);
 router.post('/fuel-logs', requireAuth, requireActive, addFuelLog);
 
+// ── Daily Vehicle Logs ──────────────────────────────────
+router.get('/daily-logs', requireAuth, requireActive, getDailyLogs);
+router.get('/daily-logs/me', requireAuth, requireActive, getMyDailyLogs);
+router.post('/daily-logs/check-in', requireAuth, requireActive, checkInDailyLog);
+router.put('/daily-logs/:id/check-out', requireAuth, requireActive, checkOutDailyLog);
+router.post('/daily-logs/fuel', requireAuth, requireActive, addFuelDailyLog);
+router.delete('/daily-logs/:id', requireAuth, requireActive, requireRole('super_admin', 'admin'), deleteDailyLog);
+
 // ── Admin / Reports ─────────────────────────────────────
 router.get('/admin/login-logs', requireAuth, requireActive, requireRole('super_admin', 'admin'), getLoginLogs);
 router.post('/admin/login-logs', requireAuth, requireActive, createLoginLog);
 router.get('/admin/activity-logs', requireAuth, requireActive, requireRole('super_admin', 'admin'), getActivityLogs);
 router.post('/admin/activity-logs', requireAuth, requireActive, createActivityLog);
 router.get('/admin/reports/overview', requireAuth, requireActive, requireRole('super_admin', 'admin'), getReportsOverview);
+
+// ── Permissions (role matrix) ───────────────────────────
+router.get('/admin/permissions', requireAuth, requireActive, getPermissions);
+router.put('/admin/permissions', requireAuth, requireActive, requireRole('super_admin'), updatePermissions);
 
 // ── Reports & Analytics ─────────────────────────────────
 router.get('/reports/filters', requireAuth, requireActive, getReportFilterOptions);
@@ -182,11 +257,19 @@ router.post('/invoices/:orderId/send-telegram', requireAuth, requireActive, requ
 // ── Customers ───────────────────────────────────────────
 router.get('/customers', requireAuth, requireActive, getCustomers);
 router.get('/customers/search', requireAuth, requireActive, searchCustomers);
+router.get('/customers/import-template', requireAuth, requireActive, downloadCustomerTemplate);
+router.get('/customers/pricing-template', requireAuth, requireActive, downloadPricingTemplate);
+router.get('/customers/export-pricing', requireAuth, requireActive, exportPricing);
+router.post('/customers/import-excel', requireAuth, requireActive, importCustomers);
+router.post('/customers/import-pricing', requireAuth, requireActive, importPricing);
+router.put('/customers/pricing/:pricingId', requireAuth, requireActive, updatePricingRule);
 router.post('/customers/check-phone', requireAuth, requireActive, checkPhone);
+router.post('/customers', requireAuth, requireActive, createCustomer);
+// ── Customers :id routes (MUST be after specific paths) ──
 router.get('/customers/:id', requireAuth, requireActive, getCustomer);
 router.get('/customers/:id/orders', requireAuth, requireActive, getCustomerOrders);
 router.get('/customers/:id/history', requireAuth, requireActive, getCustomerHistory);
-router.post('/customers', requireAuth, requireActive, createCustomer);
+router.get('/customers/:id/pricing', requireAuth, requireActive, getCustomerPricing);
 router.put('/customers/:id', requireAuth, requireActive, updateCustomer);
 router.delete('/customers/:id', requireAuth, requireActive, requireRole('super_admin', 'admin'), deleteCustomer);
 

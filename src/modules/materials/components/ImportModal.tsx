@@ -105,7 +105,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                   <td className="p-3">
                     <input type="number" className="w-32 p-2 bg-white border border-gray-200 rounded text-sm" value={item.unitPrice || ''} onChange={(e) => { const updated = [...importItems]; updated[idx] = { ...updated[idx], unitPrice: Number(e.target.value) || 0 }; setImportItems(updated); }} />
                   </td>
-                  <td className="p-3 text-right font-bold text-blue-600">{((item.quantity || 0) * (item.unitPrice || 0)).toLocaleString('vi-VN')}đ</td>
+                  <td className="p-3 text-right font-bold text-blue-600">₱{((item.quantity || 0) * (item.unitPrice || 0)).toLocaleString('en-PH')}</td>
                   <td className="p-3 text-right">
                     <button className="text-gray-400 hover:text-red-600" onClick={() => setImportItems(prev => prev.filter((_, i) => i !== idx))}><Trash2 className="w-4 h-4" /></button>
                   </td>
@@ -115,7 +115,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
           </table>
           {importItems.length > 0 && (
             <div className="text-right text-sm font-bold text-slate-700 pt-2 border-t">
-              Tổng: {importItems.reduce((s, i) => s + (i.quantity || 0) * (i.unitPrice || 0), 0).toLocaleString('vi-VN')}đ
+              Tổng: ₱{importItems.reduce((s, i) => s + (i.quantity || 0) * (i.unitPrice || 0), 0).toLocaleString('en-PH')}
             </div>
           )}
         </div>

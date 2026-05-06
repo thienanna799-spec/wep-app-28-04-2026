@@ -123,6 +123,15 @@ export const updateProductionOrderStatus = asyncHandler(async (req: AuthRequest,
     where: { id: req.params.id },
     data,
   });
+
+  // When cancelling, reset linked order back to 'da_duyet' so it re-appears in queue
+  if (status === 'cancelled' && po.orderId) {
+    await prisma.order.update({
+      where: { id: po.orderId },
+      data: { status: 'da_duyet' },
+    }).catch(() => { /* order may not exist or already in correct status */ });
+  }
+
   sendSuccess(res, po, 200, 'Status updated');
 });
 
