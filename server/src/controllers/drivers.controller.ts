@@ -149,16 +149,21 @@ export const uploadMyDocuments = asyncHandler(async (req: AuthRequest, res: Resp
 
 /** GET /api/drivers */
 export const getDrivers = asyncHandler(async (_req: AuthRequest, res: Response) => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // Build UTC midnight date range for "today" (matches Prisma @db.Date storage)
+  const now = new Date();
+  const todayStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0));
+  const tomorrowStart = new Date(todayStart);
+  tomorrowStart.setUTCDate(tomorrowStart.getUTCDate() + 1);
 
   const drivers = await prisma.driver.findMany({
     orderBy: { code: 'asc' },
     include: {
       vehicle: { select: { id: true, plateNumber: true, type: true } },
       dailyLogs: {
-        where: { logDate: today, status: 'active' },
-        select: { plateNumber: true, vehicleId: true, checkInTime: true },
+        where: {
+          logDate: { gte: todayStart, lt: tomorrowStart },
+        },
+        select: { plateNumber: true, vehicleId: true, checkInTime: true, status: true },
         take: 1,
         orderBy: { checkInTime: 'desc' },
       },
@@ -166,12 +171,16 @@ export const getDrivers = asyncHandler(async (_req: AuthRequest, res: Response) 
   });
 
   // Enrich each driver with `todayPlate` for real-time vehicle display
-  const enriched = drivers.map(d => ({
-    ...d,
-    todayPlate: d.dailyLogs?.[0]?.plateNumber || null,
-    todayVehicleId: d.dailyLogs?.[0]?.vehicleId || null,
-    dailyLogs: undefined, // Don't leak raw logs to client
-  }));
+  // Priority: active daily log > any daily log > static vehicle assignment
+  const enriched = drivers.map(d => {
+    const todayLog = d.dailyLogs?.[0] || null;
+    return {
+      ...d,
+      todayPlate: todayLog?.plateNumber || null,
+      todayVehicleId: todayLog?.vehicleId || null,
+      dailyLogs: undefined, // Don't leak raw logs to client
+    };
+  });
 
   sendSuccess(res, enriched);
 });
@@ -244,8 +253,60 @@ export const getAllLocations = asyncHandler(async (_req: AuthRequest, res: Respo
 
 /** GET /api/vehicles */
 export const getVehicles = asyncHandler(async (_req: AuthRequest, res: Response) => {
-  const vehicles = await prisma.vehicle.findMany({ orderBy: { plateNumber: 'asc' } });
-  sendSuccess(res, vehicles);
+  // Build UTC midnight for "today"
+  const now = new Date();
+  const todayStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0));
+  const tomorrowStart = new Date(todayStart);
+  tomorrowStart.setUTCDate(tomorrowStart.getUTCDate() + 1);
+
+  const vehicles = await prisma.vehicle.findMany({
+    orderBy: { plateNumber: 'asc' },
+    include: {
+      // Get today's active log to show real-time driver usage
+      dailyLogs: {
+        where: { logDate: { gte: todayStart, lt: tomorrowStart } },
+        select: { driverName: true, driverId: true, status: true, checkInTime: true, plateNumber: true },
+        take: 1,
+        orderBy: { checkInTime: 'desc' },
+      },
+    },
+  });
+
+  // Auto-fix stale "in_use" statuses & enrich with real-time driver info
+  const fixPromises: Promise<any>[] = [];
+  const enriched = vehicles.map((v) => {
+    const todayLog = v.dailyLogs?.[0] || null;
+    const isActiveToday = todayLog?.status === 'active';
+
+    // Truth: if no active daily log TODAY → vehicle is available
+    let realStatus = v.status;
+    if (v.status === 'in_use' && !isActiveToday) {
+      // No active session today — stale status, auto-fix DB
+      fixPromises.push(
+        prisma.vehicle.update({
+          where: { id: v.id },
+          data: { status: 'available', activeLogId: null },
+        }).catch(() => {})
+      );
+      realStatus = 'available';
+    }
+
+    return {
+      ...v,
+      status: realStatus,
+      // Real-time driver info from today's log
+      activeDriverName: isActiveToday ? todayLog!.driverName : null,
+      activeDriverId: isActiveToday ? todayLog!.driverId : null,
+      activeCheckIn: isActiveToday ? todayLog!.checkInTime : null,
+      dailyLogs: undefined, // Don't leak raw logs
+    };
+  });
+
+  if (fixPromises.length > 0) {
+    Promise.all(fixPromises).catch(() => {});
+  }
+
+  sendSuccess(res, enriched);
 });
 
 /** GET /api/vehicles/:id */

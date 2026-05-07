@@ -117,6 +117,7 @@ export const searchCustomers = asyncHandler(async (req: AuthRequest, res: Respon
       bankName: true,
       bankAccountHolder: true,
       telegramChatId: true,
+      googleMapsLink: true,
     },
   });
 

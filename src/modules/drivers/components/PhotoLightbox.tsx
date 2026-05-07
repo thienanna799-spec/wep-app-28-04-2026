@@ -74,3 +74,93 @@ const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ src, alt, onClose }) => {
 };
 
 export default PhotoLightbox;
+
+// ── Multi-photo gallery lightbox (used by DriverDetail) ──
+interface PhotoItem {
+  label: string;
+  src: string;
+}
+
+export const PhotoLightboxGallery: React.FC<{
+  photos: PhotoItem[];
+  initialIndex: number;
+  onClose: () => void;
+}> = ({ photos, initialIndex, onClose }) => {
+  const [currentIndex, setCurrentIndex] = React.useState(initialIndex);
+  const current = photos[currentIndex];
+
+  const goNext = () => setCurrentIndex(i => (i + 1) % photos.length);
+  const goPrev = () => setCurrentIndex(i => (i - 1 + photos.length) % photos.length);
+
+  return (
+    <div 
+      className="fixed inset-0 z-[99999] bg-black/80 backdrop-blur-sm flex items-center justify-center"
+      onClick={onClose}
+    >
+      <div 
+        className="relative max-w-[90vw] max-h-[90vh] flex flex-col items-center"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between w-full mb-4 px-2">
+          <div className="flex items-center gap-3">
+            <span className="text-white/60 text-xs font-mono">{currentIndex + 1}/{photos.length}</span>
+            <span className="text-white font-bold text-sm">{current.label}</span>
+          </div>
+          <button 
+            onClick={onClose} 
+            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Image */}
+        <div className="relative">
+          <img 
+            src={current.src} 
+            alt={current.label} 
+            className="max-w-[85vw] max-h-[75vh] object-contain rounded-2xl shadow-2xl border border-white/10"
+          />
+          
+          {/* Navigation arrows */}
+          {photos.length > 1 && (
+            <>
+              <button 
+                onClick={goPrev}
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 flex items-center justify-center text-white transition-colors"
+              >
+                ‹
+              </button>
+              <button 
+                onClick={goNext}
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 flex items-center justify-center text-white transition-colors"
+              >
+                ›
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Thumbnails */}
+        {photos.length > 1 && (
+          <div className="flex gap-2 mt-4">
+            {photos.map((p, i) => (
+              <button
+                key={i}
+                onClick={() => setCurrentIndex(i)}
+                className={`w-16 h-12 rounded-lg overflow-hidden border-2 transition-all ${
+                  i === currentIndex 
+                    ? 'border-blue-500 shadow-lg shadow-blue-500/30 scale-110' 
+                    : 'border-white/20 opacity-60 hover:opacity-100'
+                }`}
+              >
+                <img src={p.src} alt={p.label} className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

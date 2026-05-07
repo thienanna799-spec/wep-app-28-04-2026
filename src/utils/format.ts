@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format, Locale } from 'date-fns';
 import { vi, enUS } from 'date-fns/locale';
 import i18n from '../i18n';
 

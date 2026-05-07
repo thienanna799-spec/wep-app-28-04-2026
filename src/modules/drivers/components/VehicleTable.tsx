@@ -29,6 +29,7 @@ export const VehicleTable: React.FC<VehicleTableProps> = ({ vehicles, onView, on
                 <th className="px-6 py-4">Biển số / Loại xe</th>
                 <th className="px-6 py-4">Tải trọng</th>
                 <th className="px-6 py-4">Km hiện tại</th>
+                <th className="px-6 py-4">Tài xế đang dùng</th>
                 <th className="px-6 py-4">Bảo hiểm / Đăng kiểm</th>
                 <th className="px-6 py-4">Trạng thái</th>
                 <th className="px-6 py-4"></th>
@@ -37,13 +38,17 @@ export const VehicleTable: React.FC<VehicleTableProps> = ({ vehicles, onView, on
             <tbody className="divide-y divide-slate-100 bg-white text-sm">
               {displayedVehicles.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center">
+                  <td colSpan={7} className="px-6 py-12 text-center">
                     <Truck className="w-8 h-8 text-slate-200 mx-auto mb-2" />
                     <p className="text-sm text-slate-400 font-medium">Chưa có phương tiện nào</p>
                     <p className="text-xs text-slate-300 mt-1">Nhấn "Thêm xe" để khai báo phương tiện mới</p>
                   </td>
                 </tr>
-              ) : displayedVehicles.map((vehicle) => (
+              ) : displayedVehicles.map((vehicle) => {
+                const vAny = vehicle as any;
+                const activeDriver = vAny.activeDriverName || null;
+                const activeCheckIn = vAny.activeCheckIn ? new Date(vAny.activeCheckIn).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : null;
+                return (
                 <tr key={vehicle.id} className="hover:bg-slate-50/50 transition-colors">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
@@ -61,6 +66,19 @@ export const VehicleTable: React.FC<VehicleTableProps> = ({ vehicles, onView, on
                   </td>
                   <td className="px-6 py-4 font-mono text-xs text-blue-600 font-bold">
                     {vehicle.currentMileage.toLocaleString()} km
+                  </td>
+                  <td className="px-6 py-4">
+                    {activeDriver ? (
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-50 border border-emerald-200/50 rounded-lg">
+                          <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+                          <span className="text-xs font-bold text-emerald-700">{activeDriver}</span>
+                        </div>
+                        <span className="text-[9px] text-slate-400">{activeCheckIn}</span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-300 italic">— Không có —</span>
+                    )}
                   </td>
                   <td className="px-6 py-4 text-[10px]">
                     <div className="flex flex-col gap-1">
@@ -88,7 +106,8 @@ export const VehicleTable: React.FC<VehicleTableProps> = ({ vehicles, onView, on
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

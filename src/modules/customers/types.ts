@@ -25,6 +25,7 @@ export interface Customer {
   boss?: string;
   cessationDate?: string;
   tag?: string;
+  googleMapsLink?: string;
 
   // Legacy
   province?: string;

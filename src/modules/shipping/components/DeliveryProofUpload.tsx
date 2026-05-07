@@ -52,7 +52,7 @@ const DeliveryProofUpload: React.FC<DeliveryProofUploadProps> = ({
 
     setUploading(true);
     try {
-      for (const file of Array.from(files)) {
+      for (const file of Array.from(files) as File[]) {
         const isVideo = file.type.startsWith('video/');
         const isImage = file.type.startsWith('image/');
         if (!isImage && !isVideo) {

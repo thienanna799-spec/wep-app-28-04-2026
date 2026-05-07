@@ -194,10 +194,19 @@ export const assignDriverToOrder = asyncHandler(async (req: AuthRequest, res: Re
 export const completeDelivery = asyncHandler(async (req: AuthRequest, res: Response) => {
   const orderId = req.params.id;
 
-  // Check delivery proofs exist (required before completing)
-  const proofCount = await prisma.deliveryProof.count({ where: { orderId } });
-  if (proofCount === 0) {
-    sendError(res, 'Cần upload ít nhất 1 chứng từ (ảnh/video) trước khi hoàn thành đơn hàng', 400);
+  // Check delivery proofs: require ≥3 photos AND ≥1 video before completing
+  const proofs = await prisma.deliveryProof.findMany({
+    where: { orderId },
+    select: { fileType: true },
+  });
+  const photoCount = proofs.filter(p => p.fileType === 'image').length;
+  const videoCount = proofs.filter(p => p.fileType === 'video').length;
+
+  if (photoCount < 3 || videoCount < 1) {
+    const missing: string[] = [];
+    if (photoCount < 3) missing.push(`${3 - photoCount} ảnh nữa (đã có ${photoCount}/3)`);
+    if (videoCount < 1) missing.push(`1 video (đã có ${videoCount}/1)`);
+    sendError(res, `Chưa đủ chứng từ giao hàng. Cần thêm: ${missing.join(', ')}`, 400);
     return;
   }
 

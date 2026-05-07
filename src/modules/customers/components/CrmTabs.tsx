@@ -106,6 +106,7 @@ interface CrmTimelineTabProps {
 }
 
 export const CrmTimelineTab: React.FC<CrmTimelineTabProps> = ({ crm }) => {
+  const { t } = useTranslation();
   if (crm.activities.length === 0) {
     return (
       <div className="text-center py-12">

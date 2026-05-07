@@ -31,6 +31,12 @@ export interface Driver {
   licensePhotoBack?: string;
   currentVehicleId?: string;
   userId?: string;
+  /** Real-time: plate number from today's APK check-in (DailyVehicleLog) */
+  todayPlate?: string | null;
+  /** Real-time: vehicleId from today's APK check-in */
+  todayVehicleId?: string | null;
+  /** Included from backend join */
+  vehicle?: { id: string; plateNumber: string; type: string } | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -53,7 +53,7 @@ export const createMaterial = asyncHandler(async (req: AuthRequest, res: Respons
   data.code = data.code || `MAT-${Date.now().toString().slice(-6)}`;
   sanitiseMaterialData(data);
 
-  const mat = await prisma.material.create({ data });
+  const mat = await prisma.material.create({ data: data as any });
   sendSuccess(res, mat, 201, 'Material created');
 });
 
@@ -72,7 +72,7 @@ export const updateMaterial = asyncHandler(async (req: AuthRequest, res: Respons
 
   const mat = await prisma.material.update({
     where: { id: req.params.id },
-    data,
+    data: data as any,
   });
   sendSuccess(res, mat, 200, 'Material updated');
 });

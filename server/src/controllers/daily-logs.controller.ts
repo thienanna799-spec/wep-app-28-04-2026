@@ -10,11 +10,12 @@ function emitSocket(req: AuthRequest, event: string, payload: any) {
   if (io) io.emit(event, payload);
 }
 
-// ── Helper: normalize date to YYYY-MM-DD 00:00:00 ──
+// ── Helper: normalize date to YYYY-MM-DD as UTC midnight ──
+// MySQL DATE + Prisma stores as UTC 00:00:00.000Z, so we must create UTC midnight
 function toLogDate(input?: string | Date): Date {
   const d = input ? new Date(input) : new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
+  // Use UTC to match how Prisma stores @db.Date fields
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0));
 }
 
 // ── GET /daily-logs — Admin view (with filters) ──
@@ -95,11 +96,29 @@ export const checkInDailyLog = asyncHandler(async (req: AuthRequest, res: Respon
   }
 
   // ⚠️ Fix #6: Prevent double check-in on same vehicle
+  // Auto-clear stale logs (>24h) or same-driver re-check-in
   if (vehicle.activeLogId) {
     const activeLog = await prisma.dailyVehicleLog.findUnique({ where: { id: vehicle.activeLogId } });
     if (activeLog && activeLog.status === 'active') {
-      sendError(res, `Xe ${vehicle.plateNumber} đang được ${activeLog.driverName} sử dụng. Vui lòng check-out trước.`, 409);
-      return;
+      const logAge = Date.now() - new Date(activeLog.checkInTime || activeLog.createdAt).getTime();
+      const isSameDriver = activeLog.driverId === driver.id;
+      const isStale = logAge > 24 * 60 * 60 * 1000; // > 24 hours
+
+      if (isStale || isSameDriver) {
+        // Auto-close the stale/same-driver log
+        await prisma.dailyVehicleLog.update({
+          where: { id: activeLog.id },
+          data: { status: 'completed', checkOutTime: new Date() },
+        });
+        await prisma.vehicle.update({
+          where: { id: vehicleId },
+          data: { activeLogId: null },
+        });
+        console.log(`🔄 Auto-cleared stale log for ${vehicle.plateNumber} (age: ${Math.round(logAge / 3600000)}h, sameDriver: ${isSameDriver})`);
+      } else {
+        sendError(res, `Xe ${vehicle.plateNumber} đang được ${activeLog.driverName} sử dụng. Vui lòng check-out trước.`, 409);
+        return;
+      }
     }
   }
 
@@ -139,7 +158,7 @@ export const checkInDailyLog = asyncHandler(async (req: AuthRequest, res: Respon
   // Mark vehicle as in-use
   await prisma.vehicle.update({
     where: { id: vehicleId },
-    data: { activeLogId: log.id },
+    data: { activeLogId: log.id, status: 'in_use' },
   });
 
   // Real-time: notify web app of vehicle change
@@ -195,10 +214,10 @@ export const checkOutDailyLog = asyncHandler(async (req: AuthRequest, res: Respo
     },
   });
 
-  // Clear vehicle's active log
+  // Clear vehicle's active log and reset status
   await prisma.vehicle.update({
     where: { id: existing.vehicleId },
-    data: { activeLogId: null },
+    data: { activeLogId: null, status: 'available' },
   });
 
   // Real-time: notify web app of vehicle release
@@ -287,6 +306,14 @@ export const addFuelDailyLog = asyncHandler(async (req: AuthRequest, res: Respon
         select: { id: true, plateNumber: true, driverName: true, logDate: true },
       },
     },
+  });
+
+  // Real-time: notify web app of fuel update
+  emitSocket(req, 'driver_vehicle_updated', {
+    driverId: driver.id,
+    driverName: driver.name,
+    plateNumber: vehicle.plateNumber,
+    action: 'fuel_added',
   });
 
   sendSuccess(res, fuelEntry, 201);

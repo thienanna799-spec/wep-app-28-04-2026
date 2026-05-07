@@ -1,20 +1,27 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
-  Truck, 
-  Calendar, 
-  Settings, 
-  History, 
-  Fuel, 
-  ExternalLink,
-  Shield,
-  Search,
-  AlertCircle
+  Truck, Calendar, Settings, History, Fuel,
+  Shield, AlertCircle, Clock
 } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import { Vehicle, VehicleMaintenance, FuelLog } from '../types';
 import { VehicleStatusBadge } from './StatusBadges';
 import { formatDate, formatCurrency } from '../../../utils/format';
+import api from '../../../services/api';
+
+interface DailyLog {
+  id: string;
+  driverName: string;
+  plateNumber: string;
+  logDate: string;
+  status: string;
+  startKm?: number;
+  endKm?: number;
+  totalKm?: number;
+  checkInTime?: string;
+  checkOutTime?: string;
+}
 
 interface VehicleDetailProps {
   vehicle: Vehicle;
@@ -24,8 +31,16 @@ interface VehicleDetailProps {
 }
 
 export const VehicleDetail: React.FC<VehicleDetailProps> = ({ vehicle, maintenances, fuelLogs, onClose }) => {
+  const [recentLogs, setRecentLogs] = useState<DailyLog[]>([]);
+
+  useEffect(() => {
+    api.get<DailyLog[]>(`/daily-logs?vehicleId=${vehicle.id}`)
+      .then(logs => setRecentLogs(logs.slice(0, 5)))
+      .catch(() => {});
+  }, [vehicle.id]);
+
   const insuranceExpiryDate = new Date(vehicle.insuranceExpiry);
-  const isInsuranceExpiring = (insuranceExpiryDate.getTime() - Date.now()) < (1000 * 60 * 60 * 24 * 30); // 30 days
+  const isInsuranceExpiring = (insuranceExpiryDate.getTime() - Date.now()) < (1000 * 60 * 60 * 24 * 30);
 
   return (
     <div className="space-y-6">
@@ -111,21 +126,40 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({ vehicle, maintenan
               </Card>
            </div>
 
+           {/* Real-time usage logs from DailyVehicleLog */}
            <Card className="p-6">
               <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
                  <History className="w-4 h-4" /> Nhật ký sử dụng gần đây
               </h4>
-              <div className="space-y-4">
-                 <div className="flex items-center justify-between text-xs p-3 hover:bg-slate-50 rounded-xl transition-colors border border-transparent hover:border-slate-100">
-                    <div className="flex items-center gap-3">
-                       <img src="https://ui-avatars.com/api/?name=NV+Ti%E1%BA%BFn" className="w-8 h-8 rounded-full" />
-                       <div>
-                          <p className="font-bold text-slate-900">Nguyễn Văn Tiến</p>
-                          <p className="text-[10px] text-slate-400">Đang thực hiện chuyến hàng #ORD-552</p>
-                       </div>
+              <div className="space-y-3">
+                {recentLogs.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic text-center py-4">Chưa có nhật ký sử dụng</p>
+                ) : recentLogs.map(log => {
+                  const isActive = log.status === 'active';
+                  const checkIn = log.checkInTime ? new Date(log.checkInTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : null;
+                  const checkOut = log.checkOutTime ? new Date(log.checkOutTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : null;
+                  const logDateStr = formatDate(log.logDate);
+                  return (
+                    <div key={log.id} className="flex items-center justify-between text-xs p-3 hover:bg-slate-50 rounded-xl transition-colors border border-transparent hover:border-slate-100">
+                      <div className="flex items-center gap-3">
+                        <img src={`https://ui-avatars.com/api/?name=${encodeURIComponent(log.driverName)}&background=${isActive ? '10b981' : '94a3b8'}&color=fff&size=32`} className="w-8 h-8 rounded-full" />
+                        <div>
+                          <p className="font-bold text-slate-900">{log.driverName}</p>
+                          <p className="text-[10px] text-slate-400 flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {logDateStr}
+                            {checkIn && ` • ${checkIn}`}
+                            {checkOut && ` → ${checkOut}`}
+                            {log.totalKm != null && ` • ${log.totalKm} km`}
+                          </p>
+                        </div>
+                      </div>
+                      <Badge variant={isActive ? 'blue' : 'green'}>
+                        {isActive ? '🟢 Đang dùng' : '✅ Hoàn thành'}
+                      </Badge>
                     </div>
-                    <Badge variant="blue">Trong chuyến</Badge>
-                 </div>
+                  );
+                })}
               </div>
            </Card>
         </div>

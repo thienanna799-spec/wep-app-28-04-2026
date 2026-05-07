@@ -46,7 +46,10 @@ export const getOrders = asyncHandler(async (req: AuthRequest, res: Response) =>
   const orders = await prisma.order.findMany({
     where,
     orderBy: { createdAt: 'desc' },
-    include: { items: true },
+    include: {
+      items: true,
+      customer: { select: { id: true, googleMapsLink: true } },
+    },
   });
   sendSuccess(res, orders);
 });
@@ -102,7 +105,7 @@ export const createOrder = asyncHandler(async (req: AuthRequest, res: Response) 
           createdBy: req.user!.name || req.user!.email,
         },
       },
-    },
+    } as any,
     include: { items: true },
   });
 

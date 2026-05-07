@@ -86,6 +86,7 @@ model Customer {
   boss                      String?    @db.VarChar(500)  // Người phụ trách (BOSS)
   cessationDate             DateTime?              // Date of confirmation of cessation
   tag                       String?    @db.VarChar(500)  // VIP, Tiềm năng, etc.
+  googleMapsLink            String?    @db.VarChar(1000) // Google Maps URL for exact delivery location
 
   // ── Legacy / Existing Fields ────────────────────────
   province        String?
